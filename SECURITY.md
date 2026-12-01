@@ -22,8 +22,8 @@ Explicit warnings:
 
 - Leakage of real secrets (keys, tokens, credentials) in the repository or in
   published artifacts.
-- Configuration that silently allows **downgrade** to unintended classical
-  groups (see `docs/architecture.md` and the crypto-agility module).
+- Configuration that negotiates a classical group under a hybrid-only
+  policy (see [architecture](docs/architecture.md)).
 - Vulnerabilities in this repository's own code (harness, scripts, TLS
   configuration, Dockerfiles, CI pipelines).
 - *Packaging* problems (dependencies, base image, supply chain).
