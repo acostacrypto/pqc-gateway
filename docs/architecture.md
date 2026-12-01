@@ -2,17 +2,40 @@
 
 ## Current implementation
 
-`docker/Dockerfile.gateway` builds OpenSSL 3.5.5, `liboqs` and `oqs-provider`,
-then copies the installed tree into a runtime image. The two OQS repositories
-currently track `main`. OpenSSL configuration loads `default` and
+`docker/Dockerfile.gateway` builds OpenSSL 3.5.10, `liboqs` and `oqs-provider`,
+then copies the installed tree into a runtime image. Both OQS sources use
+exact Git commit pins. OpenSSL configuration loads `default` and
 `oqsprovider`; the build lists the providers and exercises ML-KEM and
 ML-DSA operations. Those tests neither identify which provider supplied the
 operations nor demonstrate TLS group negotiation.
+
+OpenSSL 3.5.10 is a [3.5 LTS security patch][openssl-release]. The build
+checks the tarball against the [SHA-256 published by OpenSSL][openssl-sha256]
+before extraction; the release URL and digest must be updated together.
+
+[openssl-release]: https://github.com/openssl/openssl/releases/tag/openssl-3.5.10
+[openssl-sha256]: https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz.sha256
 
 `docker/Dockerfile.client` extends that image with Python and the CLI skeleton.
 `docker/docker-compose.yml` puts the two standby services on a shared bridge
 and maps host port 4433, where nothing is listening yet. Its healthcheck
 lists providers. There is no backend or benchmark implementation.
+
+### OQS source pins
+
+| Source | Upstream release | Git commit |
+|---|---|---|
+| `liboqs` | [0.16.0](https://github.com/open-quantum-safe/liboqs/releases/tag/0.16.0) | [`5a1a854b0dc9f2141bdc771c555ee60c37950183`](https://github.com/open-quantum-safe/liboqs/commit/5a1a854b0dc9f2141bdc771c555ee60c37950183) |
+| `oqs-provider` | [0.12.0](https://github.com/open-quantum-safe/oqs-provider/releases/tag/0.12.0) | [`7e9d095aff7967fab9a8ce693e3da5357dc59d58`](https://github.com/open-quantum-safe/oqs-provider/commit/7e9d095aff7967fab9a8ce693e3da5357dc59d58) |
+
+The provider release notes describe support for OpenSSL 3.5 and the changes
+in `liboqs` 0.16.0. The build fetches each commit by its full SHA and checks
+the fetched commit before checkout. When updating the pair, resolve the
+upstream release tags to commits, update the pins and this table, and rerun
+the image build and provider smoke test. `LIBOQS_REF` and `OQS_PROVIDER_REF`
+build arguments accept full lowercase Git commit SHAs only, not tags or
+branches. These pins fix the OQS sources, not every image input: the default
+Ubuntu base image is pinned by digest, but apt packages are still mutable.
 
 ## Target 1: reproducible TLS lab
 

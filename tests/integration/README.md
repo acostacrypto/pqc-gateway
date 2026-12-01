@@ -1,7 +1,11 @@
 # Integration tests
 
-This directory has no executable tests yet. Add them alongside the
-[TLS lab](../../docs/architecture.md#target-1-reproducible-tls-lab).
+`test_compose_build.py` checks that the client build uses the gateway build
+target as its base. It requires a Docker Compose CLI with `build --print`,
+but does not require a Docker daemon or build any images.
+
+Add these tests alongside the
+[TLS lab](../../docs/architecture.md#target-1-reproducible-tls-lab):
 
 - Verify authenticated TLS 1.3 with the actual negotiated `X25519` and
   `X25519MLKEM768` groups in the reference conditions.

@@ -1,15 +1,12 @@
-# Local orchestration of PQC-Gateway (Docker Compose v2).
+# Local orchestration of PQC-Gateway (Docker Compose with BuildKit).
 #
 # Run from the REPOSITORY ROOT:
-#   docker build -f docker/Dockerfile.gateway -t pqc-gateway:base .
 #   docker compose -f docker/docker-compose.yml up --build
 #   docker compose -f docker/docker-compose.yml exec gateway openssl list -providers
 #   docker compose -f docker/docker-compose.yml down
 #
-# Build order note: the client inherits the base image (pqc-gateway:base)
-# built by Dockerfile.gateway; `depends_on` makes compose build the gateway
-# first. If the client build fails because the image does not exist, run the
-# `docker build` on line 1.
+# The client uses the gateway build output as its base; no image needs to be
+# built manually. `depends_on` controls container startup, not image builds.
 
 name: pqc-gateway
 
@@ -42,6 +39,10 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.client
+      args:
+        BASE_IMAGE: gateway-base
+      additional_contexts:
+        gateway-base: service:gateway
     image: pqc-gateway-client:local
     container_name: pqc-gateway-client
     depends_on:

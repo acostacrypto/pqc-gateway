@@ -23,15 +23,17 @@ listing a group does not establish that the handshake used OQS.
 
 1. **Use native OpenSSL as the reference path.** Use a pinned, maintained
    OpenSSL 3.5 patch and its default provider for the controlled comparison of
-   `X25519` and `X25519MLKEM768`. Record the build and provider configuration.
+   `X25519` and `X25519MLKEM768`. Pin the release tarball's published SHA-256
+   and check it before extraction. Record the build and provider configuration.
 2. **Keep OQS as an experimental path.** Retain `liboqs` and `oqs-provider`
    to investigate additional algorithms, including HQC and Classic McEliece.
    For each candidate, verify version compatibility, KEM availability in
    `liboqs`, its exposure as a TLS group by the provider, and successful
    negotiation. KEM availability alone does not imply TLS support. The exact
    group list, including any pure PQC comparison condition, will be decided
-   in a dedicated design session. Pin both OQS sources before recording any
-   reference results from this path.
+   in a dedicated design session. Build from the
+   [pinned OQS sources](../architecture.md#oqs-source-pins) and record their
+   exact commits with any reference results from this path.
 3. **Separate the negotiation policies.** Plan for several hybrid-only
    profiles and an explicitly selected compatibility profile that also
    permits documented classical negotiation. Define the offered and accepted
@@ -56,3 +58,8 @@ listing a group does not establish that the handshake used OQS.
 - The gateway reuses the lab's validated TLS policy and trust setup. Backend
   behavior and gateway performance are distinct from the reference handshake
   benchmark.
+- Both gateway stages default to the official Ubuntu 24.04 OCI index pinned
+  in `docker/Dockerfile.gateway`. This fixes the starting image while Docker
+  selects the platform manifest. Verify it with `docker buildx imagetools
+  inspect` on the full image reference. This alone does not make the build
+  reproducible: APT uses live repositories without version pins or a snapshot.

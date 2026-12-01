@@ -6,10 +6,11 @@
 #  and gateway share the EXACT same compiled stack (controlled experimental
 #  variable: same OpenSSL, same libraries).
 #
-#  Required previous build (docker-compose.yml also honours it via depends_on):
-#     docker build -f docker/Dockerfile.gateway -t pqc-gateway:base .
+#  Compose supplies the gateway build output as BASE_IMAGE, so no prebuild
+#  is needed. For standalone Docker builds, run these commands in order:
 #
-#  Build:  docker build -f docker/Dockerfile.client -t pqc-gateway-client:local .
+#  Base:   docker build -f docker/Dockerfile.gateway -t pqc-gateway:base .
+#  Client: docker build -f docker/Dockerfile.client -t pqc-gateway-client:local .
 #  Run:    docker run --rm -it pqc-gateway-client:local
 ###############################################################################
 

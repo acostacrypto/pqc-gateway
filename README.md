@@ -15,23 +15,27 @@ there is no runnable TLS lab, gateway backend or benchmark result yet.
 
 ## Run the implemented checks
 
-From the repository root, validate the Compose configuration and inspect
-the OpenSSL image. Building and running the image requires a working
-Docker daemon and network access to fetch build dependencies.
+From the repository root, validate the Compose configuration, build both
+images and inspect the OpenSSL image. Use Docker Compose with BuildKit and
+support for `service:` build contexts. Building and running the images
+requires a working Docker daemon and network access to fetch dependencies.
+Compose builds the gateway image as the client's base; no manual prebuild
+is needed on a clean checkout.
 
 ```bash
 docker compose -f docker/docker-compose.yml config --quiet
-docker build -f docker/Dockerfile.gateway -t pqc-gateway:base .
+docker compose -f docker/docker-compose.yml build
 docker run --rm pqc-gateway:base openssl version
 docker run --rm pqc-gateway:base openssl list -providers
 ```
 
 The provider listing shows what is loaded in the image. It does not test
-TLS negotiation. The current Dockerfile tracks the OQS `main` branches;
-the build is for inspection rather than a pinned benchmark environment.
+TLS negotiation. The Dockerfile pins both OQS sources to
+[exact Git commits](docs/architecture.md#oqs-source-pins) and the default
+base image by digest, but Ubuntu packages can still change.
 
 To inspect the Python command and run the existing unit tests with Python
-3.11 or newer:
+3.11 or newer and Git:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -46,7 +50,7 @@ ruff check .
 |---|---|
 | [`docker/`](docker/) | OpenSSL/OQS image, Python client image and Compose definition. |
 | [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Python command-line scaffold. |
-| [`tests/unit/`](tests/unit/) | Tests for the package and CLI. |
+| [`tests/unit/`](tests/unit/) | Tests for the package, CLI and OQS source pins. |
 | [`.github/workflows/`](.github/workflows/) | CI, security checks and release workflow definitions. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment; no measured results yet. |
