@@ -10,12 +10,11 @@ combination comparison and discussion of threats to validity.
 - Reproducibility: notebooks must run from scratch from the CSVs published as
   artifacts, with no undocumented local data.
 - Every figure quoted outside the notebook links to the exact run that
-  produced it (commit + `liboqs`/`oqs-provider` version).
+  produced it (commit and stack metadata).
 - A null or negative result is documented like a positive one.
 
 ## Planned
 
-| Notebook | Content | Week |
-|---|---|---|
-| `01_handshake_overhead.ipynb` | First run: classical vs hybrid | 3 |
-| `02_multi_group_comparison.ipynb` | Group combination matrix | 6 |
+Start with the `X25519` vs. `X25519MLKEM768` reference run. Extend the
+analysis once additional groups have been selected and measured. Use
+the criteria in the [experimental methodology](../docs/methodology.md).

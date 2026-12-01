@@ -1,6 +1,8 @@
 # ADR-0001: use liboqs + oqs-provider on OpenSSL 3 as the hybrid TLS stack
 
-- **Status:** Accepted
+- **Status:** Partially superseded by
+  [ADR-0002](ADR-0002-tls-lab-stack-and-trust.md), which sets the lab's
+  reference stack and retains OQS for experiments.
 - **Date:** 2026-10-23
 - **Context:** Week 1 of the execution plan (Project 1: PQC-Gateway)
 
@@ -68,7 +70,9 @@ build-time *smoke test*.
 
 ## References
 
-- `docker/Dockerfile.gateway` — pinned multi-stage build.
-- `docs/architecture.md` §4 — stage detail and *smoke test*.
+- `docker/Dockerfile.gateway` — initial multi-stage build. Its OQS references
+  currently follow `main`.
+- [Current implementation](../architecture.md#current-implementation) —
+  build and *smoke test*.
 - <https://github.com/open-quantum-safe/liboqs>
 - <https://github.com/open-quantum-safe/oqs-provider>

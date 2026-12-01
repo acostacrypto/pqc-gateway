@@ -15,27 +15,23 @@ src/python/
 ```bash
 # From the repository root
 python -m pip install -e ".[dev]"
-PYTHONPATH=src/python python -m pqc_gateway.cli --help
-PYTHONPATH=src/python python -m pqc_gateway.cli bench --reps 30   # week 3
+python -m pqc_gateway.cli --help
 pytest
 ruff check .
 ```
 
-`pyproject.toml` (root) configures `pythonpath` so `pytest` and the scripts
-find the package without installing it; if you prefer to install it,
-`pip install -e .` also works.
+`pyproject.toml` configures `pythonpath` so `pytest` can also find the
+package without an editable install.
 
 ## Design
 
-- **`bench`** runs N repetitions per group combination, applies the warm-up
-  criterion of `docs/methodology.md` and writes a *tidy* CSV (one row per
-  repetition) to `benchmarks/results/`.
-- The harness does **not** implement cryptography: the handshake runs in the
-  container with OpenSSL 3 + `oqs-provider`; Python only measures and records.
-- No PyPI dependencies at runtime for the MVP (standard library), which keeps
-  the client image small and the SBOM clean.
+- **`bench`** is the entry point for the planned TLS lab experiment. It
+  will run the conditions in [the methodology](../../docs/methodology.md)
+  and write one CSV row per attempt with separate run metadata.
+- OpenSSL performs the handshake. Python orchestrates and records results.
+  The current client image has no PyPI runtime dependencies.
 
 ## Status
 
-Initial skeleton (week 1). The `bench` subcommand raises an explicit
-`NotImplementedError` until week 3.
+The `bench` subcommand parses arguments and raises `NotImplementedError`
+when invoked to run measurements.
