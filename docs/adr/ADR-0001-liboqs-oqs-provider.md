@@ -36,7 +36,7 @@ build-time *smoke test*.
 | **BoringSSL / IETF drafts** | Fast-moving, no API stability; more fragile integration in CI |
 | **`liboqs-python` only** | Does not provide a hybrid TLS *server*: it covers scripting, not the gateway |
 | **Implementing TLS or a primitive ourselves** | Explicitly discarded by the project: unacceptable cryptographic risk and no portfolio value |
-| **`oqs-provider` without version pinning** | Rejected: the ecosystem evolves quickly and reproducibility requires pinned references (`ARG LIBOQS_REF`, `ARG OQS_PROVIDER_REF`, `ARG OPENSSL_VERSION`) |
+| **`oqs-provider` without version pinning** | Rejected: the ecosystem evolves quickly and reproducibility requires pinned source references. |
 
 ## Consequences
 
@@ -60,8 +60,8 @@ build-time *smoke test*.
 
 ## Pending verifications (before depending on the stack)
 
-- [ ] Exact version and license of `liboqs` (MIT assumed — **confirm** in the
-      repository).
+- [ ] License of the [pinned `liboqs` release](../architecture.md#oqs-source-pins)
+      (MIT assumed — **confirm** in the repository).
 - [ ] Exact license of `oqs-provider` (permissive — **confirm**).
 - [ ] Current NIST standardisation status of ML-KEM (FIPS 203) and ML-DSA
       (FIPS 204) when the project runs.
@@ -70,8 +70,8 @@ build-time *smoke test*.
 
 ## References
 
-- `docker/Dockerfile.gateway` — initial multi-stage build. Its OQS references
-  currently follow `main`.
+- `docker/Dockerfile.gateway` — multi-stage build with
+  [pinned OQS sources](../architecture.md#oqs-source-pins).
 - [Current implementation](../architecture.md#current-implementation) —
   build and *smoke test*.
 - <https://github.com/open-quantum-safe/liboqs>

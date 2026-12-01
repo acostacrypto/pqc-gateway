@@ -14,9 +14,10 @@ EdTech material in a later session, using the lab and its measured results.
 
 ## Current repository
 
-- `docker/Dockerfile.gateway` builds OpenSSL 3.5.5, `liboqs` and `oqs-provider`.
-  The two OQS refs currently track `main`; this is a scaffold, not a pinned
-  experiment environment. `docker/Dockerfile.client` adds Python to that image.
+- `docker/Dockerfile.gateway` builds OpenSSL 3.5.10, `liboqs` and `oqs-provider`.
+  Both OQS sources use exact Git commit pins; the image is still a scaffold,
+  not a fully pinned experiment environment. `docker/Dockerfile.client` adds
+  Python to that image.
 - `docker/docker-compose.yml` defines gateway and client containers that wait on
   standby. There is no TLS listener, backend or end-to-end handshake test yet.
   The current healthcheck lists providers; it does not check TLS readiness.

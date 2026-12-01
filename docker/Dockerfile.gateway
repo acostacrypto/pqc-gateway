@@ -9,8 +9,8 @@
 #  List:   docker run --rm pqc-image openssl list -providers
 ###############################################################################
 
-ARG BASE_IMAGE=ubuntu:24.04
-ARG OPENSSL_VERSION=3.5.5
+# Pin the official multi-platform index rather than a platform-specific manifest.
+ARG BASE_IMAGE=docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 ARG PREFIX=/opt/ossl
 
 ########################################################################
@@ -18,10 +18,10 @@ ARG PREFIX=/opt/ossl
 ########################################################################
 FROM ${BASE_IMAGE} AS builder
 
-ARG OPENSSL_VERSION
 ARG PREFIX
-ARG LIBOQS_REF=main
-ARG OQS_PROVIDER_REF=main
+# Full commits for the upstream liboqs 0.16.0 and oqs-provider 0.12.0 releases.
+ARG LIBOQS_REF=5a1a854b0dc9f2141bdc771c555ee60c37950183
+ARG OQS_PROVIDER_REF=7e9d095aff7967fab9a8ce693e3da5357dc59d58
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -40,10 +40,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /src
 
 # --- 1) OpenSSL 3 from source --------------------------------------------
+#     Update the release URL and its upstream SHA-256 together.
 #     install_sw     -> libcrypto/libssl + openssl binary + headers
 #     install_ssldirs -> creates ${PREFIX}/ssl with the base openssl.cnf
 RUN curl -fsSL -o openssl.tar.gz \
-        "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" \
+        "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz" \
+    && printf '%s  %s\n' '809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03' openssl.tar.gz \
+        | sha256sum --check --strict \
     && mkdir openssl \
     && tar -xzf openssl.tar.gz -C openssl --strip-components=1 \
     && cd openssl \
@@ -60,18 +63,20 @@ RUN curl -fsSL -o openssl.tar.gz \
 ENV LD_LIBRARY_PATH=${PREFIX}/lib
 ENV PATH=${PREFIX}/bin:$PATH
 
+COPY docker/fetch-oqs-source.sh /usr/local/bin/fetch-oqs-source
+
 # --- 2) liboqs from source ------------------------------------------------
-#     BUILD_SHARED_LIBS=ON -> liboqs.so
-#     OQS_BUILD_TESTS=OFF  -> skips tests/test_kem, kat_*, speed_*
-RUN git clone --depth 1 --branch "${LIBOQS_REF}" \
-        https://github.com/open-quantum-safe/liboqs.git \
+#     BUILD_SHARED_LIBS=ON  -> liboqs.so
+#     OQS_BUILD_ONLY_LIB=ON -> skips upstream tests and auxiliary targets
+RUN sh /usr/local/bin/fetch-oqs-source \
+        https://github.com/open-quantum-safe/liboqs.git "${LIBOQS_REF}" liboqs \
     && cmake -S liboqs -B liboqs/build -GNinja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
         -DCMAKE_PREFIX_PATH="${PREFIX}" \
         -DOPENSSL_ROOT_DIR="${PREFIX}" \
         -DBUILD_SHARED_LIBS=ON \
-        -DOQS_BUILD_TESTS=OFF \
+        -DOQS_BUILD_ONLY_LIB=ON \
         -DOQS_USE_OPENSSL=ON \
     && cmake --build liboqs/build \
     && cmake --install liboqs/build \
@@ -80,13 +85,13 @@ RUN git clone --depth 1 --branch "${LIBOQS_REF}" \
 # --- 3) oqs-provider from source ------------------------------------------
 #     The .so is copied to a fixed path so we do not depend on the MODULESDIR
 #     that CMake resolves on each distro.
-RUN git clone --depth 1 --branch "${OQS_PROVIDER_REF}" \
-        https://github.com/open-quantum-safe/oqs-provider.git \
+RUN sh /usr/local/bin/fetch-oqs-source \
+        https://github.com/open-quantum-safe/oqs-provider.git "${OQS_PROVIDER_REF}" oqs-provider \
     && cmake -S oqs-provider -B oqs-provider/build -GNinja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="${PREFIX}" \
         -DOPENSSL_ROOT_DIR="${PREFIX}" \
-        -DOQS_PROVIDER_BUILD_TESTS=OFF \
+        -DBUILD_TESTING=OFF \
     && cmake --build oqs-provider/build \
     && mkdir -p "${PREFIX}/lib/ossl-modules" \
     && cp oqs-provider/build/lib/oqsprovider.so \
@@ -122,7 +127,7 @@ ENV OPENSSL_MODULES=${PREFIX}/lib/ossl-modules
 
 # --- 5) Build-time smoke test (fails the build if anything goes wrong) -----
 RUN echo "== version =="                       && openssl version -a \
-    && echo "== providers =="                  && openssl list -providers \
+    && echo "== providers =="                  && openssl list -providers -provider oqsprovider \
     && echo "== KEM ML-KEM-768 =="             && openssl genpkey \
               -algorithm ML-KEM-768 -out /tmp/k.pem \
     && echo "== ML-DSA-65 signature =="        && openssl genpkey \
@@ -165,7 +170,9 @@ ENV PATH=${PREFIX}/bin:$PATH \
 
 WORKDIR /work
 
-# Re-verification in the final image
-RUN openssl version && openssl list -providers
+# Verify that the runtime configuration loads oqsprovider without CLI overrides.
+# OpenSSL's default provider can pass the ML-KEM and ML-DSA smoke tests alone.
+RUN --mount=type=bind,source=docker/check-runtime-provider.sh,target=/tmp/check-runtime-provider.sh \
+    openssl version && sh /tmp/check-runtime-provider.sh
 
 CMD ["bash"]
