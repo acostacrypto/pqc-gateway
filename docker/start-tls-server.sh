@@ -6,10 +6,11 @@ umask 077
 
 private=/run/pqc-server
 trust=/run/pqc-trust
-groups=x25519:X25519MLKEM768:x25519_bikel1:x25519_hqc1
-groups=$groups:x448:x448_mlkem768:x448_bikel3:x448_hqc3
-groups=$groups:secp384r1:p384_mlkem768:p384_bikel3:p384_hqc3
-groups=$groups:secp521r1:p521_mlkem1024:p521_bikel5:p521_hqc5
+classical=x25519:x448:secp384r1:secp521r1
+hybrid=X25519MLKEM768:x25519_bikel1:x25519_hqc1
+hybrid=$hybrid:x448_mlkem768:x448_bikel3:x448_hqc3
+hybrid=$hybrid:p384_mlkem768:p384_bikel3:p384_hqc3
+hybrid=$hybrid:p521_mlkem1024:p521_bikel5:p521_hqc5
 
 mkdir -p "$private" "$trust"
 cd "$private"
@@ -45,5 +46,12 @@ cp ca.crt "$trust/ca.crt.tmp"
 chmod 644 "$trust/ca.crt.tmp"
 mv "$trust/ca.crt.tmp" "$trust/ca.crt"
 
-exec openssl s_server -accept 4433 -tls1_3 -num_tickets 0 \
-    -cert server.crt -key server.key -groups "$groups" -www
+serve() {
+    exec openssl s_server -accept "$1" -tls1_3 -num_tickets 0 \
+        -cert server.crt -key server.key -groups "$2" -www
+}
+
+# 4434 enforces a hybrid-only policy; 4433 also accepts the classical groups
+# used as references. The healthcheck covers both listeners.
+serve 4434 "$hybrid" &
+serve 4433 "$classical:$hybrid"
