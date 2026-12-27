@@ -64,6 +64,7 @@ ENV LD_LIBRARY_PATH=${PREFIX}/lib
 ENV PATH=${PREFIX}/bin:$PATH
 
 COPY docker/fetch-oqs-source.sh /usr/local/bin/fetch-oqs-source
+COPY docker/enable-x25519-bikel1.sh /usr/local/bin/enable-x25519-bikel1
 
 # --- 2) liboqs from source ------------------------------------------------
 #     BUILD_SHARED_LIBS=ON  -> liboqs.so
@@ -87,6 +88,8 @@ RUN sh /usr/local/bin/fetch-oqs-source \
 #     that CMake resolves on each distro.
 RUN sh /usr/local/bin/fetch-oqs-source \
         https://github.com/open-quantum-safe/oqs-provider.git "${OQS_PROVIDER_REF}" oqs-provider \
+    && sh /usr/local/bin/enable-x25519-bikel1 \
+          oqs-provider/oqsprov/oqsprov_capabilities.c \
     && cmake -S oqs-provider -B oqs-provider/build -GNinja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="${PREFIX}" \
@@ -156,6 +159,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Full copy of the tree installed by the builder stage
 COPY --from=builder ${PREFIX} ${PREFIX}
+
+# Lab TLS server and its readiness check
+COPY docker/start-tls-server.sh /usr/local/bin/start-tls-server
+COPY docker/check-tls-health.sh /usr/local/bin/check-tls-health
 
 # OpenSSL looks for the system certs in ${OPENSSLDIR}/certs and /cert.pem;
 # we link the distro ones so s_client / TLS work.

@@ -1,43 +1,63 @@
 # Experimental methodology
 
-This is the protocol for the local TLS 1.3 lab. The benchmark CLI currently
-only parses arguments; no measurements have been collected.
+This is the protocol for the local TLS 1.3 lab. The measurement utility is not
+implemented yet; no measurements have been collected.
 
 ## Research question
 
 On the same machine and local network, what changes in TLS 1.3 handshake
-latency, transferred bytes and endpoint CPU time when replacing classical
-`X25519` with `X25519MLKEM768`? How often does each condition negotiate the
-expected group successfully, and how variable are the observed costs?
+latency, transferred bytes and endpoint CPU time when a classical group is
+replaced by a hybrid group that keeps the same classical component? How often
+does each condition negotiate the expected group, and how variable are the
+observed costs?
 
-We expect the hybrid handshake to transfer more bytes. We test whether
-client-observed latency and endpoint CPU time differ; their effect sizes and
-directions are empirical results.
+We expect hybrid handshakes to transfer more bytes. Effects on latency and CPU
+time, including their size and direction, are empirical results.
 
 ## Conditions and controls
 
-| Condition | Scope |
-|---|---|
-| `X25519` | Classical reference, explicitly selected. |
-| `X25519MLKEM768` | Hybrid reference, explicitly selected with the same native OpenSSL 3.5 build and provider. |
-| Additional groups, including a potential pure ML-KEM control | Define before collecting their reference data in the group-selection session. Verify capabilities and actual negotiation on the selected stack. |
+| Family | Classical | ML-KEM hybrid | BIKE hybrid | HQC hybrid |
+|---|---|---|---|---|
+| X25519 | `x25519` | `X25519MLKEM768` | `x25519_bikel1` | `x25519_hqc1` |
+| X448 | `x448` | `x448_mlkem768` | `x448_bikel3` | `x448_hqc3` |
+| P-384 | `secp384r1` | `p384_mlkem768` | `p384_bikel3` | `p384_hqc3` |
+| P-521 | `secp521r1` | `p521_mlkem1024` | `p521_bikel5` | `p521_hqc5` |
 
-Use single-group negotiation for the primary comparison. Reuse the same
-demo certificate across conditions in a run. Keep its signature algorithm,
-trust setup, TLS version, cipher suite, server behavior, hardware and network
-constant. Use full handshakes over new TCP connections, with session
-resumption and 0-RTT disabled. Verify the server's
-identity using the lab trust material configured automatically by
+The primary comparison is each hybrid against the classical group of its
+family. Families do not all use components of equal nominal strength, so state
+the level of each component with the results. See
+[ADR-0003](adr/ADR-0003-comparison-groups-and-measurement.md).
+
+Every client offers exactly one group; the comparison server accepts all 16.
+All conditions use the same build and OpenSSL configuration, with `default`
+and `oqsprovider` active. Record which provider supplies each group. Reuse the
+same demo certificate across conditions in a run. Keep its signature
+algorithm, trust setup, TLS version, cipher suite, server behavior, hardware
+and network constant. Use full handshakes over new TCP connections, with
+session tickets, resumption and 0-RTT disabled. Verify the server's identity
+using the lab trust material configured automatically by
 [ADR-0002](adr/ADR-0002-tls-lab-stack-and-trust.md). Check the actual
 negotiated group on every run.
 
-Test hybrid-only and compatibility policies separately from the primary
-comparison: the compatibility profile allows a different offered-group
-list and may negotiate classically. Record the offered, expected and
-negotiated groups and any `HelloRetryRequest` in policy tests. Verify whether
-each success or failure matches the documented policy. When an experimental
-condition requires a different implementation or build, report it separately
-and treat the stack change as a potential confounder.
+Test hybrid-only and compatibility policies separately from this comparison:
+the compatibility profile allows a different offered-group list and may
+negotiate classically. Record the offered, expected and negotiated groups and
+any `HelloRetryRequest` in policy tests.
+
+## Measurement utility
+
+A C program on `libssl`, run as server and as client, takes the measurements:
+
+- elapsed time with `CLOCK_MONOTONIC` around the client's `SSL_connect`;
+- CPU time with `CLOCK_THREAD_CPUTIME_ID` around `SSL_connect` and
+  `SSL_accept`, one connection at a time;
+- bytes from the socket BIO counters at handshake completion, with tickets and
+  read-ahead disabled;
+- the negotiated group from the connection object.
+
+After the handshake, and outside every measured interval, the server sends its
+CPU time to the client over the connection, so each attempt yields one row.
+TLS record bytes include the compatibility-mode `ChangeCipherSpec` records.
 
 ## Required measurements
 
@@ -62,14 +82,14 @@ primary metrics.
    repetitions and criteria for invalid measurements before the reference
    run. Start with five warm-up attempts per condition. Retain and flag
    them in the raw data, and exclude them from the summary.
-2. Run at least 30 measured attempts per condition. Interleave conditions
-   in balanced blocks to limit time-order effects. If more repetitions are
-   needed, use the pilot to choose the sample size before the reference run.
+2. Run 100 measured attempts per condition: 1,600 measured handshakes and 80
+   warm-ups per run. Each block holds one attempt of each of the 16 conditions,
+   in an order drawn from a recorded seed.
 3. Keep failed attempts in the denominator. Report measured metrics for
    valid successful attempts and document any technical exclusion separately.
    Preserve slow or large observations that were validly measured.
 4. Publish per-condition median and IQR, success counts and rates, and the
-   difference in medians between reference conditions. Report null or
+   difference in medians between each hybrid and its family's classical group. Report null or
    negative differences and explain limits on generalization.
 
 ## Data and reproducibility
@@ -79,7 +99,7 @@ Save a tidy CSV with one row per attempt and a metadata file for each run.
 | CSV fields | Content |
 |---|---|
 | `run_id`, `timestamp_utc`, `attempt_index`, `block`, `rep`, `warmup` | Link to run metadata, global execution order and warm-up marker. |
-| `condition`, `profile`, `group_offered`, `group_expected`, `group_negotiated` | Intended and observed TLS settings. Record no negotiated group when one is unavailable. |
+| `condition`, `family`, `provider`, `profile`, `group_offered`, `group_expected`, `group_negotiated` | Intended and observed TLS settings. Record no negotiated group when one is unavailable. |
 | `handshake_ms`, `bytes_client_to_server`, `bytes_server_to_client`, `bytes_total` | Wall-clock time and TLS traffic by direction and total. |
 | `client_cpu_ms`, `server_cpu_ms`, `cpu_total_ms` | CPU time per endpoint and combined. |
 | `success`, `failure_reason`, `hello_retry_request` | Connection outcome and retry information. |

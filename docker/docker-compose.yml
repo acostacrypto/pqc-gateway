@@ -16,21 +16,21 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.gateway
     image: pqc-gateway:base
-    container_name: pqc-gateway
-    # TODO(week 2): hybrid TLS server (openssl s_server or nginx) with a
-    # self-signed certificate generated at start-up — never versioned.
-    # Until then the container stays on standby for manual inspection:
-    #   docker compose exec gateway openssl list -providers
-    #   docker compose exec gateway openssl list -tls-groups -tls1_3
-    command: ["sleep", "infinity"]
-    ports:
-      # Reserved for the hybrid TLS server; no listener until week 2.
-      - "4433:4433"
+    # TLS 1.3 lab server with demo certificates generated at start-up. It is
+    # reachable only on the lab network; no port is published on the host.
+    command: ["sh", "/usr/local/bin/start-tls-server"]
+    init: true
+    volumes:
+      # Public trust material only: the CA certificate.
+      - trust:/run/pqc-trust
+    tmpfs:
+      # Private keys stay in memory inside the server container.
+      - /run/pqc-server:mode=0700
     networks:
       - pqc-net
     healthcheck:
-      test: ["CMD", "openssl", "list", "-providers"]
-      interval: 30s
+      test: ["CMD", "sh", "/usr/local/bin/check-tls-health"]
+      interval: 5s
       timeout: 5s
       retries: 3
       start_period: 10s
@@ -44,14 +44,19 @@ services:
       additional_contexts:
         gateway-base: service:gateway
     image: pqc-gateway-client:local
-    container_name: pqc-gateway-client
     depends_on:
-      - gateway
-    # The harness is launched manually, for example:
-    #   docker compose exec client python3 -m pqc_gateway.cli --help
+      gateway:
+        condition: service_healthy
+    volumes:
+      - trust:/run/pqc-trust:ro
+    # Check the lab connection with:
+    #   docker compose exec client python3 -m pqc_gateway.cli check
     command: ["sleep", "infinity"]
     networks:
       - pqc-net
+
+volumes:
+  trust:
 
 # Shared gateway↔client network. The simulated backend (week 5) will be added
 # on an ADDITIONAL network marked as `internal: true`, so that only the

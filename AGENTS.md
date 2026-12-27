@@ -18,36 +18,34 @@ EdTech material in a later session, using the lab and its measured results.
   Both OQS sources use exact Git commit pins; the image is still a scaffold,
   not a fully pinned experiment environment. `docker/Dockerfile.client` adds
   Python to that image.
-- `docker/docker-compose.yml` defines gateway and client containers that wait on
-  standby. There is no TLS listener, backend or end-to-end handshake test yet.
-  The current healthcheck lists providers; it does not check TLS readiness.
-- `src/python/pqc_gateway/cli.py` exposes the planned `bench` CLI. Measurement
-  is unimplemented. `tests/unit/` checks the CLI skeleton; `tests/integration/`,
-  `benchmarks/scripts/` and `notebooks/` are placeholders.
+- `docker/docker-compose.yml` runs a TLS 1.3 `s_server` with generated demo
+  certificates and a client that trusts only the demo CA. The healthcheck is a
+  verified handshake. There is no backend.
+- `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
+  planned `bench` CLI. Measurement is unimplemented. `tests/unit/` needs no
+  Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when
+  `PQC_LAB_TEST=1`. `benchmarks/scripts/` and `notebooks/` are placeholders.
 - `.github/workflows/` contains CI, security and release workflows. The release
   workflow exists as code; it is not evidence of a verified published image.
 
 ## Accepted direction
 
-- OpenSSL 3.5 LTS's default provider is the reference route. Keep
-  `liboqs`/`oqs-provider` for experimental algorithms, including investigation of
-  HQC and Classic McEliece. Check library support, provider exposure and
-  actual TLS negotiation separately. The set of additional hybrid groups and
-  their mapping to profiles must be decided in a dedicated session. A group
-  listed by OpenSSL does not prove it was negotiated or supplied by OQS.
+- Compare 16 TLS 1.3 groups (4 classical, 12 hybrid with ML-KEM, BIKE or HQC)
+  using the image's `default` and `oqsprovider` configuration. See
+  `docs/adr/ADR-0003-comparison-groups-and-measurement.md`. A group listed by
+  OpenSSL does not prove it was negotiated or supplied by OQS.
 - Plan for multiple hybrid-only profiles and a separately selected compatibility
   profile with clearly documented classical negotiation. The lab client will
   trust the generated demo certificate or CA automatically while validating the
   certificate and server name. Give the client only public trust material;
   don't change the host trust store or bake private keys into images.
 - The benchmark must capture client-side elapsed TLS handshake time, TLS bytes
-  by direction, client and server CPU time, and connection outcomes. Report
-  median and IQR to show variability. Use `X25519` and `X25519MLKEM768` as the
-  primary comparison, with the provider, certificate and other controls recorded.
-  Run five warm-ups and at least 30 measured attempts per condition in
-  interleaved blocks. Retain failures and publish raw CSV, environment metadata
-  and reproducible analysis. See `docs/methodology.md` for metric boundaries
-  and the output schema.
+  by direction, client and server CPU time, and connection outcomes, using a C
+  utility on `libssl` in `src/cpp/`. Report median and IQR. Compare each hybrid
+  with the classical group of its family. Run five warm-ups and 100 measured
+  attempts per condition in interleaved blocks. Retain failures and publish raw
+  CSV, environment metadata and reproducible analysis. See
+  `docs/methodology.md` for metric boundaries and the output schema.
 - Decisions on CI requirements, SBOM coverage and release gates belong in a
   separate session. Use the existing passing checks when developing and add
   integration coverage alongside the lab.
