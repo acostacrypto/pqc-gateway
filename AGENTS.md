@@ -19,8 +19,8 @@ EdTech material in a later session, using the lab and its measured results.
   not a fully pinned experiment environment. `docker/Dockerfile.client` adds
   Python to that image.
 - `docker/docker-compose.yml` runs a TLS 1.3 `s_server` with generated demo
-  certificates and a client that trusts only the demo CA. The healthcheck is a
-  verified handshake. There is no backend.
+  certificates (port 4433: all 16 groups; 4434: hybrid only) and a client that
+  trusts only the demo CA. The healthcheck verifies a handshake on both. There is no backend.
 - `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
   planned `bench` CLI. Measurement is unimplemented. `tests/unit/` needs no
   Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when

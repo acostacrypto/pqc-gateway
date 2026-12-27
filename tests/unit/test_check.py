@@ -46,10 +46,17 @@ def test_command_trusts_only_the_given_ca() -> None:
     assert args[args.index("-CAfile") + 1] == "/trust/ca.crt"
 
 
-def test_server_accepts_the_groups_of_the_client_and_the_methodology() -> None:
+def test_server_groups_match_the_client_and_the_methodology() -> None:
     script = (ROOT / "docker" / "start-tls-server.sh").read_text(encoding="utf-8")
-    parts = re.findall(r"^groups=(?:\$groups:)?(.+)$", script, re.MULTILINE)
-    assert ":".join(parts).split(":") == list(check.GROUPS)
+    lists = {
+        name: ":".join(
+            re.findall(rf"^{name}=(?:\${name}:)?(.+)$", script, re.MULTILINE)
+        ).split(":")
+        for name in ("classical", "hybrid")
+    }
+    assert sorted(lists["classical"] + lists["hybrid"]) == sorted(check.GROUPS)
+    assert sorted(lists["classical"]) == sorted(["x25519", "x448", "secp384r1", "secp521r1"])
+    assert 'serve 4434 "$hybrid" &' in script
 
     methodology = (ROOT / "docs" / "methodology.md").read_text(encoding="utf-8")
     rows = re.findall(r"^\| (?:X25519|X448|P-384|P-521) \|(.+)\|$", methodology, re.MULTILINE)

@@ -25,9 +25,12 @@ group that upstream ships disabled
 no host port:
 
 - `gateway` generates an ECDSA P-256 demo CA and server certificate at each
-  start, then runs `openssl s_server` for TLS 1.3 with the 16 compared groups.
+  start, then runs two `openssl s_server` listeners for TLS 1.3: port 4433
+  accepts the 16 compared groups and port 4434 only the 12 hybrid ones. The
+  latter is a provisional strict policy; the final profiles are not yet
+  decided.
   The CA key is deleted after signing and the server key stays on a `tmpfs`.
-  Its healthcheck is a verified `X25519MLKEM768` handshake.
+  Its healthcheck is a verified `X25519MLKEM768` handshake on both ports.
 - `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
   verifies the certificate, server name, TLS version and negotiated group.
 

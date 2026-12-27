@@ -29,7 +29,16 @@ docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.c
 
 The second command verifies the certificate and server name and reports the
 negotiated group, `X25519MLKEM768` by default. Choose another with
-`check --group x25519_hqc1`. No port is published on the host. Stop the lab and
+`check --group x25519_hqc1`.
+
+Port 4433 accepts the 16 groups. Port 4434 applies a provisional hybrid-only
+policy with the 12 hybrid groups, so this connection is expected to fail:
+
+```bash
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli check --port 4434 --group x25519
+```
+
+No port is published on the host. Stop the lab and
 delete the demo certificate volume with:
 
 ```bash
