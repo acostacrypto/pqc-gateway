@@ -48,11 +48,12 @@ flowchart LR
     S --> R
 ```
 
-The default provider in OpenSSL 3.5 LTS supplies the reference groups
-`X25519` and `X25519MLKEM768`. OQS supports a separate experimental path
-for additional algorithms. For both paths, report the negotiated group
-and distinguish hybrid-only policy from the separately selected
-compatibility policy.
+The lab compares 16 TLS 1.3 groups with the image's `default` and
+`oqsprovider` configuration, as listed in
+[`methodology.md`](methodology.md#conditions-and-controls). A small C utility
+on `libssl` measures each handshake on both endpoints. For every connection,
+report the negotiated group and distinguish hybrid-only policy from the
+separately selected compatibility policy.
 
 The client uses the supplied demo trust material automatically and verifies
 the certificate and hostname. The server's private key stays with the
@@ -91,5 +92,7 @@ measurements.
   and publish only the data needed to reproduce or interpret the experiment.
 
 See [ADR-0001](adr/ADR-0001-liboqs-oqs-provider.md) for the original OQS
-integration and [ADR-0002](adr/ADR-0002-tls-lab-stack-and-trust.md) for the
-current decision on stack, negotiation profiles and trust.
+integration, [ADR-0002](adr/ADR-0002-tls-lab-stack-and-trust.md) for trust and
+negotiation profiles, and
+[ADR-0003](adr/ADR-0003-comparison-groups-and-measurement.md) for the compared
+groups and measurement.

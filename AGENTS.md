@@ -29,25 +29,22 @@ EdTech material in a later session, using the lab and its measured results.
 
 ## Accepted direction
 
-- OpenSSL 3.5 LTS's default provider is the reference route. Keep
-  `liboqs`/`oqs-provider` for experimental algorithms, including investigation of
-  HQC and Classic McEliece. Check library support, provider exposure and
-  actual TLS negotiation separately. The set of additional hybrid groups and
-  their mapping to profiles must be decided in a dedicated session. A group
-  listed by OpenSSL does not prove it was negotiated or supplied by OQS.
+- Compare 16 TLS 1.3 groups (4 classical, 12 hybrid with ML-KEM, BIKE or HQC)
+  using the image's `default` and `oqsprovider` configuration. See
+  `docs/adr/ADR-0003-comparison-groups-and-measurement.md`. A group listed by
+  OpenSSL does not prove it was negotiated or supplied by OQS.
 - Plan for multiple hybrid-only profiles and a separately selected compatibility
   profile with clearly documented classical negotiation. The lab client will
   trust the generated demo certificate or CA automatically while validating the
   certificate and server name. Give the client only public trust material;
   don't change the host trust store or bake private keys into images.
 - The benchmark must capture client-side elapsed TLS handshake time, TLS bytes
-  by direction, client and server CPU time, and connection outcomes. Report
-  median and IQR to show variability. Use `X25519` and `X25519MLKEM768` as the
-  primary comparison, with the provider, certificate and other controls recorded.
-  Run five warm-ups and at least 30 measured attempts per condition in
-  interleaved blocks. Retain failures and publish raw CSV, environment metadata
-  and reproducible analysis. See `docs/methodology.md` for metric boundaries
-  and the output schema.
+  by direction, client and server CPU time, and connection outcomes, using a C
+  utility on `libssl` in `src/cpp/`. Report median and IQR. Compare each hybrid
+  with the classical group of its family. Run five warm-ups and 100 measured
+  attempts per condition in interleaved blocks. Retain failures and publish raw
+  CSV, environment metadata and reproducible analysis. See
+  `docs/methodology.md` for metric boundaries and the output schema.
 - Decisions on CI requirements, SBOM coverage and release gates belong in a
   separate session. Use the existing passing checks when developing and add
   integration coverage alongside the lab.

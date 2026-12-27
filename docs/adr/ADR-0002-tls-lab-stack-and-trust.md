@@ -1,6 +1,7 @@
 # ADR-0002: start with a reproducible TLS lab
 
-- **Status:** Accepted
+- **Status:** Accepted; the reference route and group selection are superseded
+  by [ADR-0003](ADR-0003-comparison-groups-and-measurement.md)
 - **Date:** 2026-12-01
 - **Updates:** [ADR-0001](ADR-0001-liboqs-oqs-provider.md)
 
