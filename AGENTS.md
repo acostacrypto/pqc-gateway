@@ -18,12 +18,13 @@ EdTech material in a later session, using the lab and its measured results.
   Both OQS sources use exact Git commit pins; the image is still a scaffold,
   not a fully pinned experiment environment. `docker/Dockerfile.client` adds
   Python to that image.
-- `docker/docker-compose.yml` defines gateway and client containers that wait on
-  standby. There is no TLS listener, backend or end-to-end handshake test yet.
-  The current healthcheck lists providers; it does not check TLS readiness.
-- `src/python/pqc_gateway/cli.py` exposes the planned `bench` CLI. Measurement
-  is unimplemented. `tests/unit/` checks the CLI skeleton; `tests/integration/`,
-  `benchmarks/scripts/` and `notebooks/` are placeholders.
+- `docker/docker-compose.yml` runs a TLS 1.3 `s_server` with generated demo
+  certificates and a client that trusts only the demo CA. The healthcheck is a
+  verified handshake. There is no backend.
+- `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
+  planned `bench` CLI. Measurement is unimplemented. `tests/unit/` needs no
+  Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when
+  `PQC_LAB_TEST=1`. `benchmarks/scripts/` and `notebooks/` are placeholders.
 - `.github/workflows/` contains CI, security and release workflows. The release
   workflow exists as code; it is not evidence of a verified published image.
 

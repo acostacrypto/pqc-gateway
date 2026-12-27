@@ -1,6 +1,6 @@
 # ADR-0003: comparison groups, sample size and measurement utility
 
-- **Status:** Proposed; decisions 2 and 3 await confirmation
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Updates:** [ADR-0002](ADR-0002-tls-lab-stack-and-trust.md)
 
@@ -44,8 +44,9 @@ several hybrid groups, so it needs both OpenSSL's `default` provider and
 
 On 2026-12-27, a native x86_64 build of the pinned sources with the patch
 negotiated each of the 16 groups 20 times out of 20 between `s_client` and a
-single `s_server`, verifying the demo certificate and name. The Docker image
-has not been built or tested with these changes.
+single `s_server`, verifying the demo certificate and name. The Docker lab was
+then built and each group negotiated once from the client container
+(`tests/integration/test_tls_lab.py`).
 
 ## Consequences
 

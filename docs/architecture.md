@@ -16,10 +16,23 @@ before extraction; the release URL and digest must be updated together.
 [openssl-release]: https://github.com/openssl/openssl/releases/tag/openssl-3.5.10
 [openssl-sha256]: https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz.sha256
 
-`docker/Dockerfile.client` extends that image with Python and the CLI skeleton.
-`docker/docker-compose.yml` puts the two standby services on a shared bridge
-and maps host port 4433, where nothing is listening yet. Its healthcheck
-lists providers. There is no backend or benchmark implementation.
+Before building `oqs-provider`, `docker/enable-x25519-bikel1.sh` enables one
+group that upstream ships disabled
+([ADR-0003](adr/ADR-0003-comparison-groups-and-measurement.md)).
+
+`docker/Dockerfile.client` extends that image with Python and the CLI.
+`docker/docker-compose.yml` runs two services on a bridge network and publishes
+no host port:
+
+- `gateway` generates an ECDSA P-256 demo CA and server certificate at each
+  start, then runs `openssl s_server` for TLS 1.3 with the 16 compared groups.
+  The CA key is deleted after signing and the server key stays on a `tmpfs`.
+  Its healthcheck is a verified `X25519MLKEM768` handshake.
+- `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
+  verifies the certificate, server name, TLS version and negotiated group.
+
+`s_server` serves one connection at a time. There is no backend, measurement
+utility or benchmark implementation.
 
 ### OQS source pins
 
@@ -37,7 +50,7 @@ build arguments accept full lowercase Git commit SHAs only, not tags or
 branches. These pins fix the OQS sources, not every image input: the default
 Ubuntu base image is pinned by digest, but apt packages are still mutable.
 
-## Target 1: reproducible TLS lab
+## Target 1: reproducible TLS lab with measurements
 
 ```mermaid
 flowchart LR

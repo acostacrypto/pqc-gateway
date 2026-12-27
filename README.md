@@ -8,31 +8,41 @@ PQC-Gateway is a portfolio project studying what changes when TLS 1.3 uses
 hybrid key establishment instead of classical X25519. It is designed for
 local experiments with synthetic traffic.
 
-**Current status: repository scaffold.** The repository contains a
-container build for OpenSSL and OQS, a Python CLI skeleton, unit tests, and
-GitHub Actions workflow definitions. The Compose containers are on standby;
-there is no runnable TLS lab, gateway backend or benchmark result yet.
+**Current status: TLS lab.** Docker Compose starts a TLS 1.3 server with
+short-lived demo certificates, and a client makes a verified connection with
+any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
+There is no measurement utility, gateway backend or benchmark result yet.
 
-## Run the implemented checks
+## Run the TLS lab
 
-From the repository root, validate the Compose configuration, build both
-images and inspect the OpenSSL image. Use Docker Compose with BuildKit and
-support for `service:` build contexts. Building and running the images
-requires a working Docker daemon and network access to fetch dependencies.
-Compose builds the gateway image as the client's base; no manual prebuild
-is needed on a clean checkout.
+From the repository root, with a working Docker daemon, Docker Compose with
+BuildKit and support for `service:` build contexts, and network access to fetch
+dependencies:
 
 ```bash
-docker compose -f docker/docker-compose.yml config --quiet
-docker compose -f docker/docker-compose.yml build
-docker run --rm pqc-gateway:base openssl version
-docker run --rm pqc-gateway:base openssl list -providers
+docker compose -f docker/docker-compose.yml up --build -d --wait
 ```
 
-The provider listing shows what is loaded in the image. It does not test
-TLS negotiation. The Dockerfile pins both OQS sources to
-[exact Git commits](docs/architecture.md#oqs-source-pins) and the default
-base image by digest, but Ubuntu packages can still change.
+```bash
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli check
+```
+
+The second command verifies the certificate and server name and reports the
+negotiated group, `X25519MLKEM768` by default. Choose another with
+`check --group x25519_hqc1`. No port is published on the host. Stop the lab and
+delete the demo certificate volume with:
+
+```bash
+docker compose -f docker/docker-compose.yml down --volumes
+```
+
+## Run the checks
+
+The Dockerfile pins both OQS sources to
+[exact Git commits](docs/architecture.md#oqs-source-pins), applies a
+[one-line patch](docs/adr/ADR-0003-comparison-groups-and-measurement.md) to
+`oqs-provider` and pins the default base image by digest, but Ubuntu packages
+can still change.
 
 To inspect the Python command and run the existing unit tests with Python
 3.11 or newer and Git:
@@ -44,13 +54,16 @@ pytest
 ruff check .
 ```
 
+`pytest` skips the Docker lab test. To build the images and check all groups,
+run `PQC_LAB_TEST=1 pytest tests/integration/test_tls_lab.py`.
+
 ## Repository guide
 
 | Path | Contents |
 |---|---|
-| [`docker/`](docker/) | OpenSSL/OQS image, Python client image and Compose definition. |
-| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Python command-line scaffold. |
-| [`tests/unit/`](tests/unit/) | Tests for the package, CLI and OQS source pins. |
+| [`docker/`](docker/) | OpenSSL/OQS image, TLS server scripts, client image and Compose definition. |
+| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check and benchmark command (not implemented). |
+| [`tests/unit/`](tests/unit/) | Tests for the CLI, connection check, source pins and provider patch. |
 | [`.github/workflows/`](.github/workflows/) | CI, security checks and release workflow definitions. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment; no measured results yet. |
