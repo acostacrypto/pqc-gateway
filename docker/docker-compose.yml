@@ -35,6 +35,55 @@ services:
       retries: 3
       start_period: 10s
 
+  # The gateway of ADR-0005: TLS termination with one profile, then HTTP to
+  # the backend. No port is published on the host.
+  proxy:
+    build:
+      context: ..
+      dockerfile_inline: FROM gateway-base
+      additional_contexts:
+        gateway-base: service:gateway
+    image: pqc-gateway-proxy:local
+    command: ["sh", "/usr/local/bin/start-proxy"]
+    environment:
+      PQC_PROFILE: ${PQC_PROFILE:-strict-standard}
+    init: true
+    volumes:
+      - proxy-trust:/run/pqc-trust
+    tmpfs:
+      - /run/pqc-server:mode=0700
+    networks:
+      - pqc-net
+      - backend-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "/usr/local/bin/check-proxy-health"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  backend:
+    build:
+      context: ..
+      dockerfile_inline: FROM client-base
+      additional_contexts:
+        client-base: service:client
+    image: pqc-gateway-backend:local
+    command: ["python3", "-m", "pqc_gateway.backend"]
+    init: true
+    networks:
+      - backend-net
+    healthcheck:
+      # Port 8080 listening; no process to start on each probe.
+      test: ["CMD", "grep", "-qE", ":1F90 [0-9A-F]+:0000 0A ", "/proc/net/tcp"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   client:
     build:
       context: ..
@@ -49,6 +98,7 @@ services:
         condition: service_healthy
     volumes:
       - trust:/run/pqc-trust:ro
+      - proxy-trust:/run/pqc-proxy-trust:ro
     # Check the lab connection with:
     #   docker compose exec client python3 -m pqc_gateway.cli check
     command: ["sleep", "infinity"]
@@ -57,10 +107,13 @@ services:
 
 volumes:
   trust:
+  proxy-trust:
 
-# Shared gateway↔client network. The simulated backend (week 5) will be added
-# on an ADDITIONAL network marked as `internal: true`, so that only the
-# gateway can reach it and no service exposes ports to the host by accident.
+# The client, the lab server and the proxy share pqc-net. The backend is only on
+# an internal network, so only the proxy can reach it.
 networks:
   pqc-net:
     driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true

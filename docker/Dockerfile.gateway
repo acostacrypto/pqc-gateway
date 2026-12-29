@@ -15,6 +15,9 @@ ARG PREFIX=/opt/ossl
 # Full commits for the upstream liboqs 0.16.0 and oqs-provider 0.12.0 releases.
 ARG LIBOQS_REF=5a1a854b0dc9f2141bdc771c555ee60c37950183
 ARG OQS_PROVIDER_REF=7e9d095aff7967fab9a8ce693e3da5357dc59d58
+# Stable nginx release. Update the version and its SHA-256 together.
+ARG NGINX_VERSION=1.30.9
+ARG NGINX_SHA256=ac9d2bdee6da1f98e12eedf25775048dab2ca2253a4979f54f0402eaaf414039
 
 ########################################################################
 # STAGE 1 — BUILDER  (builds EVERYTHING from source)
@@ -155,6 +158,27 @@ RUN cmake -S tlsbench -B tlsbench/build -GNinja \
     && cmake --install tlsbench/build \
     && rm -rf tlsbench
 
+# --- 7) nginx, the gateway, linked against this OpenSSL (ADR-0005) --------
+#     The rewrite and gzip modules are left out, and with them PCRE and zlib.
+ARG NGINX_VERSION
+ARG NGINX_SHA256
+RUN curl -fsSL -o nginx.tar.gz \
+        "https://github.com/nginx/nginx/releases/download/release-${NGINX_VERSION}/nginx-${NGINX_VERSION}.tar.gz" \
+    && printf '%s  %s\n' "${NGINX_SHA256}" nginx.tar.gz | sha256sum --check --strict \
+    && mkdir nginx \
+    && tar -xzf nginx.tar.gz -C nginx --strip-components=1 \
+    && cd nginx \
+    && ./configure \
+           --prefix="${PREFIX}/nginx" \
+           --with-http_ssl_module \
+           --without-http_rewrite_module \
+           --without-http_gzip_module \
+           --with-cc-opt="-I${PREFIX}/include" \
+           --with-ld-opt="-L${PREFIX}/lib -Wl,-rpath,${PREFIX}/lib" \
+    && make -j"$(nproc)" \
+    && make install \
+    && cd /src && rm -rf nginx nginx.tar.gz
+
 ########################################################################
 # STAGE 2 — RUNTIME  (only what is needed to run)
 ########################################################################
@@ -181,6 +205,11 @@ COPY --from=builder ${PREFIX} ${PREFIX}
 COPY docker/start-tls-server.sh /usr/local/bin/start-tls-server
 COPY docker/check-tls-health.sh /usr/local/bin/check-tls-health
 COPY docker/tls-profiles.conf /usr/local/share/pqc-gateway/tls-profiles.conf
+COPY docker/make-certs.sh /usr/local/bin/make-certs
+
+# The gateway and its readiness check
+COPY docker/start-proxy.sh /usr/local/bin/start-proxy
+COPY docker/check-proxy-health.sh /usr/local/bin/check-proxy-health
 
 # OpenSSL looks for the system certs in ${OPENSSLDIR}/certs and /cert.pem;
 # we link the distro ones so s_client / TLS work.

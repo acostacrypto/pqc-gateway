@@ -21,8 +21,7 @@ group that upstream ships disabled
 ([ADR-0003](adr/ADR-0003-comparison-groups-and-measurement.md)).
 
 `docker/Dockerfile.client` extends that image with Python and the CLI.
-`docker/docker-compose.yml` runs two services on a bridge network and publishes
-no host port:
+`docker/docker-compose.yml` runs four services and publishes no host port:
 
 - `gateway` generates an ECDSA P-256 demo CA and server certificate at each
   start, then runs `openssl s_server` listeners for TLS 1.3: port 4433
@@ -39,8 +38,9 @@ A third listener, port 4435, is the server mode of `tlsbench`
 ([`src/cpp/`](../src/cpp/)), the measurement utility built into the image; it
 accepts the 16 groups. All servers handle one connection at a time.
 `pqc_gateway.cli bench` drives `tlsbench` from the client container, and
-`benchmarks/scripts/run_benchmark.py` runs it from the host. There is no
-backend.
+`benchmarks/scripts/run_benchmark.py` runs it from the host.
+
+The other two services are the gateway, described below.
 
 ### OQS source pins
 
@@ -93,11 +93,13 @@ flowchart LR
     G -->|HTTP on internal network| B[Synthetic backend]
 ```
 
-An existing proxy will terminate TLS with the validated lab policy and
-forward HTTP requests to a synthetic backend. Keep the backend on an
-internal network and verify forwarding with an identifiable backend
-response. Report any proxy measurement separately from lab handshake
-measurements.
+Implemented as described in [ADR-0005](adr/ADR-0005-gateway.md). The `proxy`
+service runs nginx on port 8443 with one
+[policy profile](adr/ADR-0004-tls-policy-profiles.md) and its own ephemeral CA.
+The `backend` service is only on an internal network and answers with its
+identity and the TLS group the proxy reports. `pqc_gateway.cli request` sends
+one verified request. Report any proxy measurement separately from lab
+handshake measurements.
 
 ## Trust boundaries and risks
 

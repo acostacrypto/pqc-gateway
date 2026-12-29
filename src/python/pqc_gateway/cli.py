@@ -1,4 +1,4 @@
-"""Harness command line: ``check`` one connection or ``bench`` all groups."""
+"""Harness command line: ``check``, ``request`` and ``bench``."""
 
 from __future__ import annotations
 
@@ -45,6 +45,22 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("--server-name", default="gateway")
     verify.add_argument("--cafile", default="/run/pqc-trust/ca.crt")
 
+    request = subparsers.add_parser(
+        "request",
+        help="Sends one verified request through the gateway to the synthetic backend.",
+    )
+    sent = request.add_mutually_exclusive_group()
+    sent.add_argument("--group", choices=check.GROUPS, help="The one group to offer.")
+    sent.add_argument("--offer", type=_group_list, help="Groups to offer, as A:B.")
+    request.add_argument(
+        "--profile",
+        help="The profile the proxy runs (PQC_PROFILE); its policy is checked too.",
+    )
+    request.add_argument("--host", default="proxy")
+    request.add_argument("--port", type=int, default=8443)
+    request.add_argument("--server-name", default="proxy")
+    request.add_argument("--cafile", default="/run/pqc-proxy-trust/ca.crt")
+
     bench = subparsers.add_parser(
         "bench",
         help="Measures every group in interleaved blocks and writes CSV and metadata.",
@@ -67,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns the exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "check":
+    if args.command in ("check", "request"):
         profile = None
         if args.profile:
             known = profiles.load()
@@ -77,7 +93,13 @@ def main(argv: list[str] | None = None) -> int:
         offer = args.offer or args.group or (profile.groups[0] if profile else "X25519MLKEM768")
         port = args.port or (profile.port if profile else 4433)
         return check.run(
-            offer, args.host, port, args.server_name, args.cafile, profile=profile
+            offer,
+            args.host,
+            port,
+            args.server_name,
+            args.cafile,
+            profile=profile,
+            http=args.command == "request",
         )
     if args.command == "bench":
         return benchmark.run(args)

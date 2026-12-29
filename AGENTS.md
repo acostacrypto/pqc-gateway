@@ -22,7 +22,8 @@ EdTech material in a later session, using the lab and its measured results.
   certificates (port 4433: all 16 groups; 4435: `tlsbench`; 4434 and 4436–4438:
   the policy profiles of `docker/tls-profiles.conf`, ADR-0004)
   and a client that trusts only the demo CA. The healthcheck verifies a
-  handshake on 4433 and 4434. There is no backend.
+  handshake on 4433 and 4434. `proxy` (nginx, port 8443, `PQC_PROFILE`) forwards
+  to the synthetic `backend` on an internal network (ADR-0005).
 - `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
   `bench`, which runs the experiment through `tlsbench worker` and writes CSV
   and metadata. `benchmarks/scripts/run_benchmark.py` runs it from the host and

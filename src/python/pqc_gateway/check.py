@@ -5,6 +5,7 @@ This checks negotiation and server identity. It does not measure anything.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -89,6 +90,18 @@ def command(group: str, host: str, port: int, server_name: str, cafile: str) -> 
     ]
 
 
+def backend_answer(output: str) -> dict | None:
+    """Return the backend's JSON from an HTTP 200 reply in ``output``, or ``None``."""
+    _, found, reply = output.partition("HTTP/1.1 200 OK")
+    body = re.search(r"^\{.*\}", reply, re.MULTILINE)
+    if not found or body is None:
+        return None
+    try:
+        return json.JSONDecoder().raw_decode(body.group())[0]
+    except ValueError:
+        return None
+
+
 def run(
     offer: str,
     host: str,
@@ -97,18 +110,26 @@ def run(
     cafile: str,
     timeout: float = 10,
     profile: profiles.Profile | None = None,
+    http: bool = False,
 ) -> int:
     """Connect once, print the outcome and return the exit code.
 
     ``offer`` is the client's group list, in its order of preference. With a
-    ``profile``, the negotiated group must also be one its policy allows.
+    ``profile``, the negotiated group must also be one its policy allows. With
+    ``http``, send a GET and require the synthetic backend's reply.
     """
     offered = offer.split(":")
     expected = profile.allowed(offered) if profile else offered
+    arguments = command(offer, host, port, server_name, cafile)
+    request = ""
+    if http:
+        # Keep reading after the request is sent, until the server closes.
+        arguments.append("-ign_eof")
+        request = f"GET / HTTP/1.1\r\nHost: {server_name}\r\nConnection: close\r\n\r\n"
     try:
         result = subprocess.run(
-            command(offer, host, port, server_name, cafile),
-            stdin=subprocess.DEVNULL,
+            arguments,
+            input=request,
             capture_output=True,
             text=True,
             errors="replace",
@@ -121,6 +142,13 @@ def run(
     problems = failures(result.returncode, result.stdout, expected, server_name)
     if profile and not expected:
         problems.append(f"profile {profile.name} allows none of the offered groups")
+    answer = backend_answer(result.stdout) if http else None
+    found_group = negotiated_group(result.stdout)
+    if http and answer is None:
+        status = re.search(r"^HTTP/1\.1 (.+?)\r?$", result.stdout, re.MULTILINE)
+        problems.append(f"no backend reply ({status.group(1) if status else 'no HTTP response'})")
+    elif http and str(answer.get("tls_group")).lower() != str(found_group).lower():
+        problems.append(f"the backend was told group {answer.get('tls_group')}")
     if problems:
         print(f"FAIL {offer}: {'; '.join(problems)}", file=sys.stderr)
         print(result.stderr.strip(), file=sys.stderr)
@@ -129,4 +157,6 @@ def run(
     group = next(name for name in offered if name.lower() == found.lower())
     policy = f" ({profiles.kind(group)}), allowed by profile {profile.name}" if profile else ""
     print(f"OK TLS 1.3, certificate and name {server_name} verified, group {group}{policy}")
+    if answer:
+        print(f"backend: {json.dumps(answer)}")
     return 0

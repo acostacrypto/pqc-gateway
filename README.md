@@ -8,13 +8,14 @@ PQC-Gateway is a portfolio project studying what changes when TLS 1.3 uses
 hybrid key establishment instead of classical X25519. It is designed for
 local experiments with synthetic traffic.
 
-**Current status: TLS lab.** Docker Compose starts a TLS 1.3 server with
+**Current status: TLS lab and minimal gateway.** Docker Compose starts a TLS 1.3 server with
 short-lived demo certificates, and a client makes a verified connection with
 any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
 A benchmark measures all groups with a C utility,
 [`tlsbench`](src/cpp/README.md). The first
 [reference run](docs/results/2026-12-29-reference-run/README.md) is analysed.
-There is no gateway backend yet.
+A gateway terminates TLS and forwards to a synthetic HTTP
+backend.
 
 ## Run the TLS lab
 
@@ -58,6 +59,26 @@ delete the demo certificate volume with:
 docker compose -f docker/docker-compose.yml down --volumes
 ```
 
+## Send a request through the gateway
+
+The same `up` command starts the gateway: nginx on `proxy:8443`, with a
+backend that only it can reach ([ADR-0005](docs/adr/ADR-0005-gateway.md)).
+
+```bash
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli request --profile strict-standard
+```
+
+The proxy runs one profile, `strict-standard` by default. To start it with
+another:
+
+```bash
+PQC_PROFILE=compatible docker compose -f docker/docker-compose.yml up -d --wait proxy
+```
+
+```bash
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli request --profile compatible --group x25519
+```
+
 ## Run the benchmark
 
 With the lab running and Python 3.11 or newer on the host:
@@ -95,7 +116,7 @@ ruff check .
 ```
 
 `pytest` skips the Docker lab test. To build the images and check all groups,
-run `PQC_LAB_TEST=1 pytest tests/integration/test_tls_lab.py`.
+run `PQC_LAB_TEST=1 pytest tests/integration`.
 
 ## Repository guide
 
