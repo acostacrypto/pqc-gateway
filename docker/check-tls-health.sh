@@ -1,10 +1,12 @@
 #!/bin/sh
 # Ready after one verified TLS 1.3 handshake with the hybrid reference group on
-# the s_server listeners. From then on only check that the three ports listen:
+# the s_server listeners. From then on only check that the ports listen:
 # repeated handshakes would take CPU time away from a benchmark run.
 ready=/run/pqc-server/ready
 
-for port in 4433 4434 4435; do
+profiles=/usr/local/share/pqc-gateway/tls-profiles.conf
+
+for port in 4433 4435 $(awk '!/^#/ && NF { print $2 }' "$profiles"); do
     grep -qE ":$(printf '%04X' "$port") [0-9A-F]+:0000 0A " /proc/net/tcp /proc/net/tcp6 || exit 1
 done
 [ -e "$ready" ] && exit 0

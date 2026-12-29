@@ -8,6 +8,9 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
+
+from pqc_gateway import profiles
 
 # The groups the lab server accepts (ADR-0003).
 GROUPS = (
@@ -45,8 +48,14 @@ def negotiated_group(output: str) -> str | None:
     return match.group(1) if match else None
 
 
-def failures(returncode: int, output: str, group: str, server_name: str) -> list[str]:
-    """Return why the connection does not meet the check; empty means it does."""
+def failures(
+    returncode: int, output: str, expected: str | Sequence[str], server_name: str
+) -> list[str]:
+    """Return why the connection does not meet the check; empty means it does.
+
+    ``expected`` is the group, or the groups, any of which may be negotiated.
+    """
+    allowed = (expected,) if isinstance(expected, str) else tuple(expected)
     problems = []
     if returncode != 0:
         problems.append(f"s_client exited with status {returncode}")
@@ -59,8 +68,8 @@ def failures(returncode: int, output: str, group: str, server_name: str) -> list
     found = negotiated_group(output)
     if found is None:
         problems.append("no negotiated group was reported")
-    elif found.lower() != group.lower():
-        problems.append(f"negotiated group {found}, expected {group}")
+    elif found.lower() not in {group.lower() for group in allowed}:
+        problems.append(f"negotiated group {found}, expected {' or '.join(allowed) or 'none'}")
     return problems
 
 
@@ -81,12 +90,24 @@ def command(group: str, host: str, port: int, server_name: str, cafile: str) -> 
 
 
 def run(
-    group: str, host: str, port: int, server_name: str, cafile: str, timeout: float = 10
+    offer: str,
+    host: str,
+    port: int,
+    server_name: str,
+    cafile: str,
+    timeout: float = 10,
+    profile: profiles.Profile | None = None,
 ) -> int:
-    """Connect once, print the outcome and return the exit code."""
+    """Connect once, print the outcome and return the exit code.
+
+    ``offer`` is the client's group list, in its order of preference. With a
+    ``profile``, the negotiated group must also be one its policy allows.
+    """
+    offered = offer.split(":")
+    expected = profile.allowed(offered) if profile else offered
     try:
         result = subprocess.run(
-            command(group, host, port, server_name, cafile),
+            command(offer, host, port, server_name, cafile),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -95,12 +116,17 @@ def run(
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        print(f"FAIL {group}: {error}", file=sys.stderr)
+        print(f"FAIL {offer}: {error}", file=sys.stderr)
         return 1
-    problems = failures(result.returncode, result.stdout, group, server_name)
+    problems = failures(result.returncode, result.stdout, expected, server_name)
+    if profile and not expected:
+        problems.append(f"profile {profile.name} allows none of the offered groups")
     if problems:
-        print(f"FAIL {group}: {'; '.join(problems)}", file=sys.stderr)
+        print(f"FAIL {offer}: {'; '.join(problems)}", file=sys.stderr)
         print(result.stderr.strip(), file=sys.stderr)
         return 1
-    print(f"OK TLS 1.3, certificate and name {server_name} verified, group {group}")
+    found = negotiated_group(result.stdout)
+    group = next(name for name in offered if name.lower() == found.lower())
+    policy = f" ({profiles.kind(group)}), allowed by profile {profile.name}" if profile else ""
+    print(f"OK TLS 1.3, certificate and name {server_name} verified, group {group}{policy}")
     return 0

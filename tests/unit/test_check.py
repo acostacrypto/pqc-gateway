@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from pqc_gateway import check
+from pqc_gateway import check, profiles
 
 ROOT = Path(__file__).resolve().parents[2]
 GOOD = """New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
@@ -56,9 +56,39 @@ def test_server_groups_match_the_client_and_the_methodology() -> None:
     }
     assert sorted(lists["classical"] + lists["hybrid"]) == sorted(check.GROUPS)
     assert sorted(lists["classical"]) == sorted(["x25519", "x448", "secp384r1", "secp521r1"])
-    assert 'serve 4434 "$hybrid" &' in script
+    assert list(profiles.load()["strict-all"].groups) == lists["hybrid"]
 
     methodology = (ROOT / "docs" / "methodology.md").read_text(encoding="utf-8")
     rows = re.findall(r"^\| (?:X25519|X448|P-384|P-521) \|(.+)\|$", methodology, re.MULTILINE)
     documented = [name for row in rows for name in re.findall(r"`([^`]+)`", row)]
     assert documented == list(check.GROUPS)
+
+
+def test_profiles_use_compared_groups_on_their_own_ports() -> None:
+    known = profiles.load()
+    assert list(known) == ["strict-all", "strict-standard", "compatible", "strict-code"]
+    ports = [profile.port for profile in known.values()]
+    assert len(set(ports)) == len(ports)
+    assert not {4433, 4435} & set(ports)
+    for name, profile in known.items():
+        assert set(profile.groups) <= set(check.GROUPS)
+        kinds = {profiles.kind(group) for group in profile.groups}
+        assert kinds == ({"hybrid", "classical"} if name == "compatible" else {"hybrid"})
+    assert known["strict-code"].groups == tuple(
+        group for group in check.GROUPS if "bikel" in group or "hqc" in group
+    )
+
+
+def test_an_earlier_level_wins_over_the_client_order() -> None:
+    known = profiles.load()
+    compatible = known["compatible"]
+    assert compatible.allowed(["x25519", "X25519MLKEM768"]) == ("X25519MLKEM768",)
+    assert compatible.allowed(["x25519"]) == ("x25519",)
+    assert compatible.allowed(["x448"]) == ()
+    assert known["strict-standard"].allowed(["x25519"]) == ()
+
+
+def test_any_of_several_expected_groups_passes() -> None:
+    output = GOOD + "Negotiated TLS1.3 group: x25519_hqc1\n"
+    assert check.failures(0, output, ["x25519_bikel1", "x25519_hqc1"], "gateway") == []
+    assert check.failures(0, output, [], "gateway")

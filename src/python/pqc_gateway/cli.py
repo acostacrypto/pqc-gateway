@@ -4,8 +4,15 @@ from __future__ import annotations
 
 import argparse
 
-from pqc_gateway import __version__, check
+from pqc_gateway import __version__, check, profiles
 from pqc_gateway import bench as benchmark
+
+
+def _group_list(value: str) -> str:
+    unknown = [group for group in value.split(":") if group not in check.GROUPS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown group: {', '.join(unknown)}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,9 +32,16 @@ def build_parser() -> argparse.ArgumentParser:
         "check",
         help="Makes one verified TLS 1.3 connection and reports the negotiated group.",
     )
-    verify.add_argument("--group", choices=check.GROUPS, default="X25519MLKEM768")
+    offered = verify.add_mutually_exclusive_group()
+    offered.add_argument("--group", choices=check.GROUPS, help="The one group to offer.")
+    offered.add_argument(
+        "--offer", type=_group_list, help="Groups to offer in order of preference, as A:B."
+    )
+    verify.add_argument(
+        "--profile", help="Policy profile to connect to and check (docker/tls-profiles.conf)."
+    )
     verify.add_argument("--host", default="gateway")
-    verify.add_argument("--port", type=int, default=4433)
+    verify.add_argument("--port", type=int, help="Default: the profile's port, or 4433.")
     verify.add_argument("--server-name", default="gateway")
     verify.add_argument("--cafile", default="/run/pqc-trust/ca.crt")
 
@@ -54,7 +68,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "check":
-        return check.run(args.group, args.host, args.port, args.server_name, args.cafile)
+        profile = None
+        if args.profile:
+            known = profiles.load()
+            if args.profile not in known:
+                parser.error(f"unknown profile {args.profile}; choose from {', '.join(known)}")
+            profile = known[args.profile]
+        offer = args.offer or args.group or (profile.groups[0] if profile else "X25519MLKEM768")
+        port = args.port or (profile.port if profile else 4433)
+        return check.run(
+            offer, args.host, port, args.server_name, args.cafile, profile=profile
+        )
     if args.command == "bench":
         return benchmark.run(args)
     parser.print_help()

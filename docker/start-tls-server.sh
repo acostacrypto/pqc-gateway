@@ -51,10 +51,13 @@ serve() {
         -cert server.crt -key server.key -groups "$2" -www
 }
 
-# 4434 enforces a hybrid-only policy; 4433 also accepts the classical groups
-# used as references. The healthcheck covers both. 4435 is the measurement
-# server: it handles one connection at a time.
+# One listener per policy profile (ADR-0004). 4433 accepts the 16 compared
+# groups and 4435 is the measurement server, which handles one connection at a
+# time; neither applies a policy.
 tlsbench server --port 4435 --cert server.crt --key server.key \
     --groups "$classical:$hybrid" &
-serve 4434 "$hybrid" &
+while read -r name port groups; do
+    case $name in '' | '#'*) continue ;; esac
+    serve "$port" "$groups" </dev/null &
+done < /usr/local/share/pqc-gateway/tls-profiles.conf
 serve 4433 "$classical:$hybrid"
