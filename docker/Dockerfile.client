@@ -19,12 +19,16 @@ FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# The base image runs without root; installing packages needs it.
+USER root
+
 # Python 3 for the harness. No pip at runtime: the MVP harness is standard
 # library only (keeps the image small and the SBOM clean).
 # HTTPS and retries: some networks cut APT downloads over plain HTTP. The
 # inherited image already has the CA certificates that HTTPS needs.
 RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 upgrade -y \
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
         python3 \
         ca-certificates \
@@ -43,5 +47,9 @@ ENV PYTHONPATH=/app/src/python
 RUN openssl version \
     && openssl list -providers \
     && python3 --version
+
+# The default output directory of bench.
+RUN install -d -o pqc -g pqc /app/benchmarks/results
+USER 10001:10001
 
 CMD ["python3", "-m", "pqc_gateway.cli", "--help"]

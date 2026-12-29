@@ -1,0 +1,8 @@
+# Exceptions to the scan of the components compiled from source (ADR-0006).
+# Grype has no expiry of its own: put "# expires: YYYY-MM-DD" and the reason
+# above each entry. A unit test fails once the date has passed.
+#
+#   # expires: 2027-01-31
+#   # Why this does not apply or cannot be fixed yet.
+#   - vulnerability: CVE-0000-00000
+ignore: []
