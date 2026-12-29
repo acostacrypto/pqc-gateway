@@ -12,8 +12,24 @@ with the BIKE L1 patch of ADR-0003.
 No measurement issues and no `HelloRetryRequest`.
 
 The per-attempt CSV and the metadata file are not versioned in this repository.
-Until they are attached to a release, the figures here cannot be recomputed by
-readers. `summary.csv` holds the per-group statistics.
+They are attached to the
+[`bench-2026-12-29` release](https://github.com/acostacrypto/pqc-gateway/releases/tag/bench-2026-12-29).
+To recompute the tables and the chart, download both into one directory and run
+this from the repository root, with the path of the CSV:
+
+```bash
+python benchmarks/scripts/analyze.py 20261229T090527.971377Z.csv
+```
+
+SHA-256 of the two files:
+
+```text
+facf0eb52d9b239463f80c2490a99e8ed6de5f66b8e68aa640cb69b188cb6884  20261229T090527.971377Z.csv
+5a51f2eb2ed7d796620ecac13923ca5911b80eb176be11af2f34a25477d8de6e  20261229T090527.971377Z.meta.json
+```
+
+The variability figures and the paired comparison below come from an exploratory
+check that `analyze.py` does not perform.
 
 ## Medians
 
