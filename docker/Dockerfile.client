@@ -21,7 +21,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # Python 3 for the harness. No pip at runtime: the MVP harness is standard
 # library only (keeps the image small and the SBOM clean).
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# HTTPS and retries: some networks cut APT downloads over plain HTTP. The
+# inherited image already has the CA certificates that HTTPS needs.
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
         python3 \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
