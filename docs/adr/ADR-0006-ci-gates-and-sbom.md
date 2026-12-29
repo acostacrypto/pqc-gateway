@@ -42,3 +42,16 @@ A pull request is blocked by:
   replace watching the upstream announcements.
 - Not covered yet: pinning actions and scanner images by digest, Dependabot and
   gates on the release workflow.
+
+## Assessed findings
+
+**CVE-2026-104254, `liboqs` 0.16.0 (Medium): the image is not affected**
+(assessed 2026-12-29). The flaw is an over-read while verifying a truncated LMS
+or HSS signature, and only exists in builds with `OQS_ENABLE_SIG_STFL_LMS=ON`.
+This build leaves it undefined, as `oqsconfig.h` in the image shows, and the
+project uses `liboqs` only for key exchange. Grype matches by version, so it
+keeps reporting the finding. It does not block, and no exception is recorded.
+
+Upgrading to `liboqs` 0.17.0 is pending as a separate change: it has to be
+tested with `oqs-provider` and the BIKE L1 patch, and it changes the measured
+stack, so it needs a new reference run.
