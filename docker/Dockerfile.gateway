@@ -12,6 +12,9 @@
 # Pin the official multi-platform index rather than a platform-specific manifest.
 ARG BASE_IMAGE=docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 ARG PREFIX=/opt/ossl
+# Full commits for the upstream liboqs 0.16.0 and oqs-provider 0.12.0 releases.
+ARG LIBOQS_REF=5a1a854b0dc9f2141bdc771c555ee60c37950183
+ARG OQS_PROVIDER_REF=7e9d095aff7967fab9a8ce693e3da5357dc59d58
 
 ########################################################################
 # STAGE 1 — BUILDER  (builds EVERYTHING from source)
@@ -19,9 +22,8 @@ ARG PREFIX=/opt/ossl
 FROM ${BASE_IMAGE} AS builder
 
 ARG PREFIX
-# Full commits for the upstream liboqs 0.16.0 and oqs-provider 0.12.0 releases.
-ARG LIBOQS_REF=5a1a854b0dc9f2141bdc771c555ee60c37950183
-ARG OQS_PROVIDER_REF=7e9d095aff7967fab9a8ce693e3da5357dc59d58
+ARG LIBOQS_REF
+ARG OQS_PROVIDER_REF
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -159,8 +161,13 @@ RUN cmake -S tlsbench -B tlsbench/build -GNinja \
 FROM ${BASE_IMAGE} AS runtime
 
 ARG PREFIX=/opt/ossl
+ARG LIBOQS_REF
+ARG OQS_PROVIDER_REF
 
 ENV DEBIAN_FRONTEND=noninteractive
+# Recorded in benchmark metadata.
+ENV PQC_LIBOQS_REF=${LIBOQS_REF} \
+    PQC_OQS_PROVIDER_REF=${OQS_PROVIDER_REF}
 
 # --no-install-recommends: only ca-certificates (for TLS)
 RUN apt-get update && apt-get install -y --no-install-recommends \

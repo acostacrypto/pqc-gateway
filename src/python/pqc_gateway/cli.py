@@ -1,16 +1,11 @@
-"""Benchmarking harness CLI (initial skeleton).
-
-The real handshake against the gateway is implemented in week 3 of the
-execution plan (see ``docs/methodology.md``). This module fixes, from the very
-first commit, the interface and entry point that the smoke tests and the
-client container depend on.
-"""
+"""Harness command line: ``check`` one connection or ``bench`` all groups."""
 
 from __future__ import annotations
 
 import argparse
 
 from pqc_gateway import __version__, check
+from pqc_gateway import bench as benchmark
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,18 +33,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     bench = subparsers.add_parser(
         "bench",
-        help="Runs N repetitions and writes the results to CSV.",
+        help="Measures every group in interleaved blocks and writes CSV and metadata.",
     )
+    bench.add_argument("--reps", type=int, default=100, help="Measured attempts per group.")
+    bench.add_argument("--warmups", type=int, default=5, help="Warm-up attempts per group.")
+    bench.add_argument("--seed", type=int, help="Run-order seed; drawn and recorded if omitted.")
+    bench.add_argument("--out", default="benchmarks/results", help="Output directory.")
+    bench.add_argument("--host", default="gateway")
+    bench.add_argument("--port", type=int, default=4435)
+    bench.add_argument("--server-name", default="gateway")
+    bench.add_argument("--cafile", default="/run/pqc-trust/ca.crt")
     bench.add_argument(
-        "--reps",
-        type=int,
-        default=30,
-        help="Repetitions per combination (>=30 recommended).",
-    )
-    bench.add_argument(
-        "--out",
-        default="benchmarks/results",
-        help="Output directory for the CSV files.",
+        "--host-info", default="{}", help="JSON object about the host, copied into the metadata."
     )
     return parser
 
@@ -61,10 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return check.run(args.group, args.host, args.port, args.server_name, args.cafile)
     if args.command == "bench":
-        raise NotImplementedError(
-            "The 'bench' command is implemented in week 3 (harness v1). "
-            "See docs/methodology.md."
-        )
+        return benchmark.run(args)
     parser.print_help()
     return 0
 

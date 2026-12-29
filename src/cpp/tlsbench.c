@@ -4,8 +4,12 @@
  *
  *   tlsbench server --port P --cert FILE --key FILE --groups LIST
  *   tlsbench client --host H --port P --server-name N --cafile FILE --group G
+ *   tlsbench worker --host H --port P --server-name N --cafile FILE
  *
- * The client prints one JSON object per attempt. The server handles one
+ * The client makes one attempt. The worker is one long-lived client process: it
+ * reads a group name per line and makes one attempt for each, so that first-use
+ * initialisation is paid during warm-up. Both print one JSON object per attempt.
+ * The server handles one
  * connection at a time, so that thread CPU time belongs to that handshake.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -195,21 +199,27 @@ static void print_number(const char *name, int present, double value, int decima
         printf(",\"%s\":null", name);
 }
 
-static int client(const struct options *o)
+static SSL_CTX *client_context(const struct options *o)
 {
-    SSL_CTX *ctx = new_context(TLS_client_method(), o->groups);
-    SSL *ssl = NULL;
-    const char *negotiated = NULL, *failure = NULL, *issue = NULL;
-    double elapsed = 0, client_cpu = 0, server_cpu = 0;
-    unsigned long long sent = 0, received = 0, server_read = 0, server_written = 0;
-    int fd, hellos = 0, connected = 0, reported = 0;
+    SSL_CTX *ctx = new_context(TLS_client_method(), "x25519");
 
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
     /* Only the lab CA is trusted; default system paths are not loaded. */
     if (SSL_CTX_load_verify_file(ctx, o->cafile) != 1) {
         ERR_print_errors_fp(stderr);
-        return 2;
+        exit(2);
     }
+    return ctx;
+}
+
+/* One connection offering exactly one group; prints its JSON line. */
+static int attempt(SSL_CTX *ctx, const struct options *o, const char *group)
+{
+    SSL *ssl = NULL;
+    const char *negotiated = NULL, *failure = NULL, *issue = NULL;
+    double elapsed = 0, client_cpu = 0, server_cpu = 0;
+    unsigned long long sent = 0, received = 0, server_read = 0, server_written = 0;
+    int fd, hellos = 0, connected = 0, reported = 0;
 
     fd = connect_tcp(o->host, o->port);
     if (fd < 0) {
@@ -221,17 +231,21 @@ static int client(const struct options *o)
             ERR_print_errors_fp(stderr);
             return 2;
         }
+        if (!SSL_set1_groups_list(ssl, group))
+            failure = "group not available";
         SSL_set_msg_callback(ssl, count_client_hello);
         SSL_set_msg_callback_arg(ssl, &hellos);
         ERR_clear_error();
 
         double wall = now_ms(CLOCK_MONOTONIC);
         double cpu = now_ms(CLOCK_THREAD_CPUTIME_ID);
-        int result = SSL_connect(ssl);
+        int result = failure == NULL ? SSL_connect(ssl) : 0;
         client_cpu = now_ms(CLOCK_THREAD_CPUTIME_ID) - cpu;
         elapsed = now_ms(CLOCK_MONOTONIC) - wall;
 
-        if (result != 1) {
+        if (failure != NULL) {
+            /* Nothing was sent. */
+        } else if (result != 1) {
             unsigned long error = ERR_peek_error();
             long verify = SSL_get_verify_result(ssl);
 
@@ -262,13 +276,13 @@ static int client(const struct options *o)
             /* Read the server's close_notify: unread data would reset TCP. */
             SSL_read(ssl, report, sizeof(report));
 
-            if (negotiated == NULL || strcasecmp(negotiated, o->groups) != 0)
+            if (negotiated == NULL || strcasecmp(negotiated, group) != 0)
                 failure = "unexpected group";
         }
     }
 
     putchar('{');
-    print_string("group_offered", o->groups);
+    print_string("group_offered", group);
     putchar(',');
     print_string("group_negotiated", negotiated);
     printf(",\"success\":%s,", failure == NULL ? "true" : "false");
@@ -285,29 +299,57 @@ static int client(const struct options *o)
     print_string("measurement_issue", issue);
     puts("}");
 
+    fflush(stdout);
     SSL_free(ssl);
     if (fd >= 0)
         close(fd);
-    SSL_CTX_free(ctx);
     return failure == NULL ? 0 : 1;
+}
+
+static int client(const struct options *o)
+{
+    SSL_CTX *ctx = client_context(o);
+    int status = attempt(ctx, o, o->groups);
+
+    SSL_CTX_free(ctx);
+    return status;
+}
+
+static int work(const struct options *o)
+{
+    SSL_CTX *ctx = client_context(o);
+    char group[128];
+
+    while (fgets(group, sizeof(group), stdin) != NULL) {
+        group[strcspn(group, "\r\n")] = '\0';
+        if (group[0] != '\0' && attempt(ctx, o, group) == 2)
+            return 2;
+    }
+    SSL_CTX_free(ctx);
+    return 0;
 }
 
 static int usage(void)
 {
     fputs("usage: tlsbench server --port P --cert FILE --key FILE --groups LIST\n"
           "       tlsbench client --host H --port P --server-name N --cafile FILE"
-          " --group G\n", stderr);
+          " --group G\n"
+          "       tlsbench worker --host H --port P --server-name N --cafile FILE\n",
+          stderr);
     return 2;
 }
 
 int main(int argc, char **argv)
 {
     struct options o = { 0 };
-    int i, is_server;
+    int i, is_server, is_worker;
 
-    if (argc < 2 || (strcmp(argv[1], "server") != 0 && strcmp(argv[1], "client") != 0))
+    if (argc < 2)
         return usage();
     is_server = strcmp(argv[1], "server") == 0;
+    is_worker = strcmp(argv[1], "worker") == 0;
+    if (!is_server && !is_worker && strcmp(argv[1], "client") != 0)
+        return usage();
 
     for (i = 2; i + 1 < argc; i += 2) {
         const char *name = argv[i], *value = argv[i + 1];
@@ -326,17 +368,19 @@ int main(int argc, char **argv)
             o.server_name = value;
         else if (!is_server && strcmp(name, "--cafile") == 0)
             o.cafile = value;
-        else if (!is_server && strcmp(name, "--group") == 0)
+        else if (!is_server && !is_worker && strcmp(name, "--group") == 0)
             o.groups = value;
         else
             return usage();
     }
-    if (i != argc || o.port == NULL || o.groups == NULL
+    if (i != argc || o.port == NULL || (!is_worker && o.groups == NULL)
         || (is_server && (o.cert == NULL || o.key == NULL))
         || (!is_server && (o.host == NULL || o.server_name == NULL || o.cafile == NULL)))
         return usage();
 
     /* A closed peer must fail the write, not end the process. */
     signal(SIGPIPE, SIG_IGN);
-    return is_server ? serve(&o) : client(&o);
+    if (is_server)
+        return serve(&o);
+    return is_worker ? work(&o) : client(&o);
 }

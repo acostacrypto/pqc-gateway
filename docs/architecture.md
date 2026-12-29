@@ -30,15 +30,17 @@ no host port:
   latter is a provisional strict policy; the final profiles are not yet
   decided.
   The CA key is deleted after signing and the server key stays on a `tmpfs`.
-  Its healthcheck is a verified `X25519MLKEM768` handshake on both ports.
+  Its healthcheck waits for a verified `X25519MLKEM768` handshake on 4433 and
+  4434, then only checks that the three ports listen.
 - `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
   verifies the certificate, server name, TLS version and negotiated group.
 
 A third listener, port 4435, is the server mode of `tlsbench`
 ([`src/cpp/`](../src/cpp/)), the measurement utility built into the image; it
-accepts the 16 groups. All servers handle one connection at a time, and the
-healthcheck does not probe 4435. There is no backend or benchmark
-implementation.
+accepts the 16 groups. All servers handle one connection at a time.
+`pqc_gateway.cli bench` drives `tlsbench` from the client container, and
+`benchmarks/scripts/run_benchmark.py` runs it from the host. There is no
+backend.
 
 ### OQS source pins
 

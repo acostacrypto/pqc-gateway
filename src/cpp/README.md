@@ -14,4 +14,7 @@ docker compose -f docker/docker-compose.yml exec client tlsbench client --host g
 The client prints one JSON object and exits with 0 on success, 1 on a failed
 connection and 2 on a usage or setup error.
 
+The `worker` mode takes the same options without `--group` and makes one attempt
+for each group name read from standard input. `bench` uses it.
+
 No custom cryptography: everything goes through libssl and the providers.
