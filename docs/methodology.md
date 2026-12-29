@@ -1,7 +1,7 @@
 # Experimental methodology
 
-This is the protocol for the local TLS 1.3 lab. The measurement utility and
-the benchmark that runs it exist; no reference data has been collected.
+This is the protocol for the local TLS 1.3 lab. The first reference run is analysed in
+[`results/2026-12-29-reference-run`](results/2026-12-29-reference-run/README.md).
 
 ## Research question
 
