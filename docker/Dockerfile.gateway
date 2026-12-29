@@ -143,6 +143,16 @@ RUN echo "== version =="                       && openssl version -a \
     && echo "== algorithm listing =="          && openssl list -kem-algorithms \
     && rm -f /tmp/k.pem /tmp/s.pem /tmp/f.txt /tmp/f.sig /tmp/s.pub.pem
 
+# --- 6) Measurement utility -----------------------------------------------
+COPY src/cpp /src/tlsbench
+RUN cmake -S tlsbench -B tlsbench/build -GNinja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+        -DOPENSSL_ROOT_DIR="${PREFIX}" \
+    && cmake --build tlsbench/build \
+    && cmake --install tlsbench/build \
+    && rm -rf tlsbench
+
 ########################################################################
 # STAGE 2 — RUNTIME  (only what is needed to run)
 ########################################################################

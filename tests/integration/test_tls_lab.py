@@ -1,5 +1,6 @@
 """Run the TLS lab in Docker. Opt in with PQC_LAB_TEST=1: it builds the images."""
 
+import json
 import os
 import subprocess
 from collections.abc import Iterator
@@ -14,6 +15,7 @@ HYBRID = tuple(group for group in GROUPS if group not in CLASSICAL)
 STRICT_PORT = "4434"
 
 COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker" / "docker-compose.yml"
+TAP_RELAY = Path(__file__).with_name("tap_relay.py")
 # A separate project so the test never removes a lab started by hand.
 COMPOSE = ["docker", "compose", "-p", "pqc-gateway-test", "-f", str(COMPOSE_FILE)]
 
@@ -81,6 +83,54 @@ def test_server_signed_by_an_untrusted_ca_fails(lab: None) -> None:
     result = _check("--cafile", "/tmp/other.crt")
     assert result.returncode != 0
     assert "certificate verify failed" in result.stderr
+
+
+def _tlsbench(group: str, server_name: str = "gateway") -> subprocess.CompletedProcess[str]:
+    return _compose(
+        "exec", "-T", "client", "tlsbench", "client", "--host", "gateway", "--port", "4435",
+        "--server-name", server_name, "--cafile", "/run/pqc-trust/ca.crt", "--group", group,
+    )
+
+
+def _relayed(group: str, delay: float = 0) -> dict:
+    result = subprocess.run(
+        [*COMPOSE, "exec", "-T", "client", "python3", "-", group, str(delay)],
+        input=TAP_RELAY.read_text(encoding="utf-8"),
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_measured_bytes_match_the_wire(lab: None, group: str) -> None:
+    run = _relayed(group)
+    measured = run["client"]
+    assert measured["success"], measured["failure_reason"]
+    assert measured["group_negotiated"].lower() == group.lower()
+    assert measured["measurement_issue"] is None
+    assert measured["hello_retry_request"] is False
+    assert measured["bytes_client_to_server"] == run["wire"]["client_to_server"]
+    assert measured["bytes_server_to_client"] == run["wire"]["server_to_client"]
+    assert measured["handshake_ms"] > 0
+    assert measured["client_cpu_ms"] > 0
+    assert measured["server_cpu_ms"] > 0
+
+
+def test_waiting_counts_as_elapsed_time_but_not_as_cpu_time(lab: None) -> None:
+    measured = _relayed("x25519", delay=0.3)["client"]
+    assert measured["handshake_ms"] >= 300
+    assert measured["client_cpu_ms"] < 100
+    assert measured["server_cpu_ms"] < 100
+
+
+def test_measurement_records_a_failed_verification(lab: None) -> None:
+    result = _tlsbench("x25519", server_name="other.invalid")
+    assert result.returncode == 1
+    measured = json.loads(result.stdout)
+    assert measured["success"] is False
+    assert measured["failure_reason"] == "hostname mismatch"
+    assert measured["handshake_ms"] is None
 
 
 def test_client_receives_only_the_ca_certificate(lab: None) -> None:

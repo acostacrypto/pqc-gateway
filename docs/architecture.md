@@ -34,8 +34,11 @@ no host port:
 - `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
   verifies the certificate, server name, TLS version and negotiated group.
 
-`s_server` serves one connection at a time. There is no backend, measurement
-utility or benchmark implementation.
+A third listener, port 4435, is the server mode of `tlsbench`
+([`src/cpp/`](../src/cpp/)), the measurement utility built into the image; it
+accepts the 16 groups. All servers handle one connection at a time, and the
+healthcheck does not probe 4435. There is no backend or benchmark
+implementation.
 
 ### OQS source pins
 

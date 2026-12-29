@@ -1,7 +1,8 @@
 # Experimental methodology
 
-This is the protocol for the local TLS 1.3 lab. The measurement utility is not
-implemented yet; no measurements have been collected.
+This is the protocol for the local TLS 1.3 lab. The measurement utility exists;
+the benchmark that runs it does not yet, and no reference data has been
+collected.
 
 ## Research question
 
@@ -46,7 +47,8 @@ any `HelloRetryRequest` in policy tests.
 
 ## Measurement utility
 
-A C program on `libssl`, run as server and as client, takes the measurements:
+A C program on `libssl`, [`tlsbench`](../src/cpp/tlsbench.c), run as server and
+as client, takes the measurements and prints one JSON object per attempt:
 
 - elapsed time with `CLOCK_MONOTONIC` around the client's `SSL_connect`;
 - CPU time with `CLOCK_THREAD_CPUTIME_ID` around `SSL_connect` and
@@ -56,8 +58,18 @@ A C program on `libssl`, run as server and as client, takes the measurements:
 - the negotiated group from the connection object.
 
 After the handshake, and outside every measured interval, the server sends its
-CPU time to the client over the connection, so each attempt yields one row.
-TLS record bytes include the compatibility-mode `ChangeCipherSpec` records.
+CPU time and byte counts to the client over the connection, so each attempt
+yields one row and a disagreement between endpoints is flagged.
+TLS record bytes include the compatibility-mode `ChangeCipherSpec` records. A
+message callback that detects `HelloRetryRequest` runs inside the client's
+interval.
+
+The lab test checks the byte counts of all 16 groups against a TCP relay that
+parses the TLS records itself, and checks that an injected delay appears in
+elapsed time and not in CPU time. The relay is not a packet capture: as a pilot
+on 2026-12-29, a `tshark` capture of one handshake each with `x25519`,
+`X25519MLKEM768`, `x25519_bikel1`, `secp384r1` and `p521_hqc5` gave the same
+byte counts in both directions as `tlsbench`.
 
 ## Required measurements
 
