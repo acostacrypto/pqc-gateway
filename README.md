@@ -34,11 +34,21 @@ The second command verifies the certificate and server name and reports the
 negotiated group, `X25519MLKEM768` by default. Choose another with
 `check --group x25519_hqc1`.
 
-Port 4433 accepts the 16 groups. Port 4434 applies a provisional hybrid-only
-policy with the 12 hybrid groups, so this connection is expected to fail:
+Port 4433 accepts the 16 groups and applies no policy. Four
+[policy profiles](docs/adr/ADR-0004-tls-policy-profiles.md) have their own
+ports: `strict-standard`, `strict-all` and `strict-code` accept only hybrid
+groups, and `compatible` prefers a hybrid and also accepts a classical client.
+
+A strict profile rejects a classical client, so this is expected to fail:
 
 ```bash
-docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli check --port 4434 --group x25519
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli check --profile strict-standard --group x25519
+```
+
+`compatible` picks the hybrid even if the client lists a classical group first:
+
+```bash
+docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli check --profile compatible --offer x25519:X25519MLKEM768
 ```
 
 No port is published on the host. Stop the lab and

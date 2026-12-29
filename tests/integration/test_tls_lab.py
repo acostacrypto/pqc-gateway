@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 
+from pqc_gateway import profiles
 from pqc_gateway.check import GROUPS
 
 CLASSICAL = ("x25519", "x448", "secp384r1", "secp521r1")
 HYBRID = tuple(group for group in GROUPS if group not in CLASSICAL)
 STRICT_PORT = "4434"
+PROFILES = profiles.load()
 
 COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker" / "docker-compose.yml"
 TAP_RELAY = Path(__file__).with_name("tap_relay.py")
@@ -63,6 +65,50 @@ def test_strict_policy_rejects_a_client_without_a_common_group(lab: None, group:
     assert result.returncode != 0
     # The server's alert, so that an unreachable server does not pass.
     assert "alert handshake failure" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("profile", "group"),
+    [(name, group) for name in ("strict-standard", "strict-code", "compatible")
+     for group in PROFILES[name].groups],
+)
+def test_profile_accepts_each_of_its_groups(lab: None, profile: str, group: str) -> None:
+    result = _check("--profile", profile, "--group", group)
+    assert result.returncode == 0, result.stderr
+    assert f"group {group} ({profiles.kind(group)}), allowed by profile" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("profile", "group"),
+    [
+        ("strict-all", "x25519"),
+        ("strict-standard", "x25519"),
+        ("strict-standard", "x448_mlkem768"),
+        ("strict-code", "x25519"),
+        ("strict-code", "X25519MLKEM768"),
+        ("compatible", "x448"),
+    ],
+)
+def test_profile_rejects_other_groups(lab: None, profile: str, group: str) -> None:
+    result = _check("--profile", profile, "--group", group)
+    assert result.returncode != 0
+    assert "alert handshake failure" in result.stderr
+
+
+def test_compatible_profile_picks_hybrid_over_the_client_order(lab: None) -> None:
+    result = _check("--profile", "compatible", "--offer", "x25519:X25519MLKEM768")
+    assert result.returncode == 0, result.stderr
+    assert "group X25519MLKEM768 (hybrid)" in result.stdout
+
+    # It gets there with a HelloRetryRequest: the client sent no hybrid share.
+    measured = _compose(
+        "exec", "-T", "client", "tlsbench", "client", "--host", "gateway",
+        "--port", str(PROFILES["compatible"].port), "--server-name", "gateway",
+        "--cafile", "/run/pqc-trust/ca.crt", "--group", "x25519:X25519MLKEM768",
+    )
+    report = json.loads(measured.stdout)
+    assert report["group_negotiated"] == "X25519MLKEM768"
+    assert report["hello_retry_request"] is True
 
 
 def test_wrong_server_name_fails(lab: None) -> None:
