@@ -12,8 +12,9 @@ local experiments with synthetic traffic.
 short-lived demo certificates, and a client makes a verified connection with
 any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
 A benchmark measures all groups with a C utility,
-[`tlsbench`](src/cpp/README.md). There is no gateway backend or published result
-yet.
+[`tlsbench`](src/cpp/README.md). The first
+[reference run](docs/results/2026-12-29-reference-run/README.md) is analysed.
+There is no gateway backend yet.
 
 ## Run the TLS lab
 
@@ -95,7 +96,7 @@ run `PQC_LAB_TEST=1 pytest tests/integration/test_tls_lab.py`.
 | [`tests/unit/`](tests/unit/) | Tests for the CLI, connection check, source pins and provider patch. |
 | [`.github/workflows/`](.github/workflows/) | CI, security checks and release workflow definitions. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
-| [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment; no measured results yet. |
+| [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment and link to the first reference run. |
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR workflow,
 [`SECURITY.md`](SECURITY.md) for the reporting policy and
