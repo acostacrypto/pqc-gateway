@@ -1,27 +1,17 @@
-# `src/cpp` — C/C++ utilities
+# `src/cpp` — measurement utility
 
-Directory reserved for C/C++ utilities and *bindings*, when applicable.
+`tlsbench.c` performs one TLS 1.3 handshake per attempt and measures elapsed
+time, CPU time on both endpoints, TLS bytes and the negotiated group. Metric
+boundaries are in [`docs/methodology.md`](../../docs/methodology.md).
 
-## Planned content
+The gateway image builds it with CMake against its own OpenSSL, never the
+host's. In the running lab:
 
-- **Pure C++ measurement client** (optional extension): measures handshake
-  overhead without the Python interpreter, removing any bias the GIL might
-  introduce into CPU measurements.
-- Small **wrappers over OpenSSL 3 + `oqs-provider`** to inspect the groups and
-  cipher suites available in the base image.
-- Entry points for handshake *fuzzing* with existing tools (AFL++, libFuzzer)
-  — never with our own implementations.
+```bash
+docker compose -f docker/docker-compose.yml exec client tlsbench client --host gateway --port 4435 --server-name gateway --cafile /run/pqc-trust/ca.crt --group X25519MLKEM768
+```
 
-## Status
+The client prints one JSON object and exits with 0 on success, 1 on a failed
+connection and 2 on a usage or setup error.
 
-No source code yet. The CI pipeline already detects this directory
-automatically: if `.c/.cc/.cpp/.h/.hpp` files appear, `cppcheck` runs in
-`ci.yml`; if it is empty, the step is skipped without failing.
-
-## Rules
-
-- Always link against the base image's OpenSSL 3 + `oqs-provider`
-  (`/opt/ossl`), never against the host/system OpenSSL.
-- No custom cryptographic primitives: everything goes through recognised
-  libraries.
-- Build with CMake pinned in the Docker image; no host dependencies.
+No custom cryptography: everything goes through libssl and the providers.

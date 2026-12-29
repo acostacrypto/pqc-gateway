@@ -52,6 +52,9 @@ serve() {
 }
 
 # 4434 enforces a hybrid-only policy; 4433 also accepts the classical groups
-# used as references. The healthcheck covers both listeners.
+# used as references. The healthcheck covers both. 4435 is the measurement
+# server: it handles one connection at a time and the healthcheck leaves it idle.
+tlsbench server --port 4435 --cert server.crt --key server.key \
+    --groups "$classical:$hybrid" &
 serve 4434 "$hybrid" &
 serve 4433 "$classical:$hybrid"

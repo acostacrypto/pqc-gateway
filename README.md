@@ -11,7 +11,8 @@ local experiments with synthetic traffic.
 **Current status: TLS lab.** Docker Compose starts a TLS 1.3 server with
 short-lived demo certificates, and a client makes a verified connection with
 any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
-There is no measurement utility, gateway backend or benchmark result yet.
+A C utility, [`tlsbench`](src/cpp/README.md), measures one handshake; there is
+no benchmark run, gateway backend or benchmark result yet.
 
 ## Run the TLS lab
 
