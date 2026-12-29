@@ -23,10 +23,11 @@ EdTech material in a later session, using the lab and its measured results.
   and a client that trusts only the demo CA. The healthcheck verifies a
   handshake on 4433 and 4434. There is no backend.
 - `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
-  planned `bench` CLI, which is unimplemented. `src/cpp/tlsbench.c` measures one
-  handshake per attempt. `tests/unit/` needs no
+  `bench`, which runs the experiment through `tlsbench worker` and writes CSV
+  and metadata. `benchmarks/scripts/run_benchmark.py` runs it from the host and
+  `analyze.py` summarises a run. `tests/unit/` needs no
   Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when
-  `PQC_LAB_TEST=1`. `benchmarks/scripts/` and `notebooks/` are placeholders.
+  `PQC_LAB_TEST=1`. `notebooks/` is a placeholder.
 - `.github/workflows/` contains CI, security and release workflows. The release
   workflow exists as code; it is not evidence of a verified published image.
 

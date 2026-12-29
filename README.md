@@ -11,8 +11,9 @@ local experiments with synthetic traffic.
 **Current status: TLS lab.** Docker Compose starts a TLS 1.3 server with
 short-lived demo certificates, and a client makes a verified connection with
 any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
-A C utility, [`tlsbench`](src/cpp/README.md), measures one handshake; there is
-no benchmark run, gateway backend or benchmark result yet.
+A benchmark measures all groups with a C utility,
+[`tlsbench`](src/cpp/README.md). There is no gateway backend or published result
+yet.
 
 ## Run the TLS lab
 
@@ -46,6 +47,24 @@ delete the demo certificate volume with:
 docker compose -f docker/docker-compose.yml down --volumes
 ```
 
+## Run the benchmark
+
+With the lab running and Python 3.11 or newer on the host:
+
+```bash
+python benchmarks/scripts/run_benchmark.py
+```
+
+It runs 5 warm-ups and 100 measured attempts per group and writes a CSV and a
+metadata file to `benchmarks/results/`. See
+[`docs/methodology.md`](docs/methodology.md). Add `--reps 5` for a quick pilot.
+
+Summarise the newest run as a report, a summary CSV and a chart:
+
+```bash
+python benchmarks/scripts/analyze.py
+```
+
 ## Run the checks
 
 The Dockerfile pins both OQS sources to
@@ -72,7 +91,7 @@ run `PQC_LAB_TEST=1 pytest tests/integration/test_tls_lab.py`.
 | Path | Contents |
 |---|---|
 | [`docker/`](docker/) | OpenSSL/OQS image, TLS server scripts, client image and Compose definition. |
-| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check and benchmark command (not implemented). |
+| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check and benchmark commands. |
 | [`tests/unit/`](tests/unit/) | Tests for the CLI, connection check, source pins and provider patch. |
 | [`.github/workflows/`](.github/workflows/) | CI, security checks and release workflow definitions. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |

@@ -133,6 +133,22 @@ def test_measurement_records_a_failed_verification(lab: None) -> None:
     assert measured["handshake_ms"] is None
 
 
+def test_bench_measures_every_group_with_one_client_process(lab: None) -> None:
+    run = _compose(
+        "exec", "-T", "client", "python3", "-m", "pqc_gateway.cli", "bench",
+        "--reps", "3", "--warmups", "1", "--seed", "1", "--out", "/tmp/bench-test",
+    )
+    assert run.returncode == 0, run.stderr
+    assert f"{3 * len(GROUPS)} measured attempts, 0 failed, 0 with" in run.stdout
+    meta = _compose("exec", "-T", "client", "sh", "-c", "cat /tmp/bench-test/*.meta.json")
+    metadata = json.loads(meta.stdout)
+    assert metadata["completed"] is True
+    assert metadata["providers"]["X25519MLKEM768"] == "default"
+    assert metadata["providers"]["x448_mlkem768"] == "oqsprovider"
+    assert len(metadata["environment"]["liboqs_ref"]) == 40
+    assert metadata["environment"]["tlsbench_sha256"]
+
+
 def test_client_receives_only_the_ca_certificate(lab: None) -> None:
     listing = _compose("exec", "-T", "client", "ls", "-A", "/run/pqc-trust", "/run")
     assert listing.returncode == 0, listing.stderr

@@ -1,8 +1,7 @@
 # Experimental methodology
 
-This is the protocol for the local TLS 1.3 lab. The measurement utility exists;
-the benchmark that runs it does not yet, and no reference data has been
-collected.
+This is the protocol for the local TLS 1.3 lab. The measurement utility and
+the benchmark that runs it exist; no reference data has been collected.
 
 ## Research question
 
@@ -57,6 +56,12 @@ as client, takes the measurements and prints one JSON object per attempt:
   read-ahead disabled;
 - the negotiated group from the connection object.
 
+`bench` uses one long-lived client process (`tlsbench worker`) for all attempts
+of a run, so that first-use initialisation of libssl and the providers is paid
+during warm-up. In a native pilot with 40 attempts per case, a new client
+process per attempt raised median client CPU time by 40 to 66 % for `x25519`,
+`X25519MLKEM768` and `p384_mlkem768`.
+
 After the handshake, and outside every measured interval, the server sends its
 CPU time and byte counts to the client over the connection, so each attempt
 yields one row and a disagreement between endpoints is flagged.
@@ -105,6 +110,29 @@ primary metrics.
    negative differences and explain limits on generalization.
 
 ## Data and reproducibility
+
+With the lab running, this measures all groups and copies the CSV and metadata
+to `benchmarks/results/`:
+
+```bash
+python benchmarks/scripts/run_benchmark.py
+```
+
+The gateway healthcheck makes handshakes only until the lab is ready, so it does
+not add CPU load to a run.
+
+Then summarise the newest run, or the CSV given as argument:
+
+```bash
+python benchmarks/scripts/analyze.py
+```
+
+It writes `summary.csv`, `report.md` and `chart.svg` next to the run. Warm-ups
+are left out. Failed attempts count in the success rate, and attempts with a
+measurement issue give no metric values. Quartiles use linear interpolation
+(`statistics.quantiles`, inclusive method). Differences and ratios compare each
+hybrid's median with the classical median of its family. The limits listed in
+the report come from the metadata and do not replace your own review.
 
 Save a tidy CSV with one row per attempt and a metadata file for each run.
 
