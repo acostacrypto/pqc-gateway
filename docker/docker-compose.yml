@@ -22,10 +22,10 @@ services:
     init: true
     volumes:
       # Public trust material only: the CA certificate.
-      - trust:/run/pqc-trust
+      - lab-ca:/run/pqc-trust
     tmpfs:
       # Private keys stay in memory inside the server container.
-      - /run/pqc-server:mode=0700
+      - /run/pqc-server:mode=0700,uid=10001,gid=10001
     networks:
       - pqc-net
     healthcheck:
@@ -49,9 +49,9 @@ services:
       PQC_PROFILE: ${PQC_PROFILE:-strict-standard}
     init: true
     volumes:
-      - proxy-trust:/run/pqc-trust
+      - proxy-ca:/run/pqc-trust
     tmpfs:
-      - /run/pqc-server:mode=0700
+      - /run/pqc-server:mode=0700,uid=10001,gid=10001
     networks:
       - pqc-net
       - backend-net
@@ -97,8 +97,8 @@ services:
       gateway:
         condition: service_healthy
     volumes:
-      - trust:/run/pqc-trust:ro
-      - proxy-trust:/run/pqc-proxy-trust:ro
+      - lab-ca:/run/pqc-trust:ro
+      - proxy-ca:/run/pqc-proxy-trust:ro
     # Check the lab connection with:
     #   docker compose exec client python3 -m pqc_gateway.cli check
     command: ["sleep", "infinity"]
@@ -106,8 +106,8 @@ services:
       - pqc-net
 
 volumes:
-  trust:
-  proxy-trust:
+  lab-ca:
+  proxy-ca:
 
 # The client, the lab server and the proxy share pqc-net. The backend is only on
 # an internal network, so only the proxy can reach it.

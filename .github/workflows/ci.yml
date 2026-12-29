@@ -56,7 +56,7 @@ jobs:
                    --error-exitcode=1 --inline-suppr "${files[@]}"
 
   # ---------------------------------------------------------------------------
-  # 2) Unit tests (end-to-end integration tests arrive in week 5)
+  # 2) Unit tests (the Docker lab tests run in the job below)
   # ---------------------------------------------------------------------------
   unit-tests:
     name: Unit tests
@@ -77,16 +77,25 @@ jobs:
         run: pytest -v
 
   # ---------------------------------------------------------------------------
-  # 3) Docker image: reproducible build + smoke test + Trivy + SBOM
+  # 3) Docker image: build, lab tests, vulnerability gate and SBOM (ADR-0006)
   #    (OpenSSL 3 + liboqs + oqs-provider built from source)
   # ---------------------------------------------------------------------------
   docker:
+    # A required check: keep the name, or update branch protection with it.
     name: Docker image (build + scan + SBOM)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
+        id: buildx
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: Build the gateway image
         uses: docker/build-push-action@v6
@@ -109,22 +118,38 @@ jobs:
             rm -f /tmp/k.pem
           '
 
-      - name: Image vulnerability scan (Trivy)
-        # exit-code 0 for now: the scan reports but does not block until the
-        # base image is triaged (weeks 7-8 goal: block on CRITICAL).
+      - name: Lab and gateway tests in Docker
+        # Compose uses the same builder, so it reuses the layers built above.
+        env:
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+          PQC_LAB_TEST: "1"
+        run: |
+          python -m pip install --upgrade ".[dev]"
+          pytest tests/integration -v
+
+      - name: Image vulnerability gate (Trivy)
+        # Fails on HIGH or CRITICAL with a fix available. The client image was
+        # built by the tests. Exceptions: .trivyignore.yaml.
+        shell: bash
         run: |
           mkdir -p security-reports
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasec/trivy:latest image \
-            --severity HIGH,CRITICAL --exit-code 0 --format table \
-            pqc-gateway:ci | tee security-reports/trivy-image.txt
+          for image in pqc-gateway:ci pqc-gateway-client:local; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" \
+              aquasec/trivy:latest image --ignorefile /.trivyignore.yaml \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table \
+              "$image" | tee "security-reports/trivy-${image%%:*}.txt"
+          done
 
-      - name: Image SBOM (Syft, CycloneDX)
+      - name: Image SBOM (Syft, CycloneDX) with the compiled components
         run: |
           mkdir -p sbom
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             anchore/syft:latest pqc-gateway:ci \
-            -o cyclonedx-json=sbom/pqc-gateway-image.cdx.json
+            -o cyclonedx-json > sbom/syft.cdx.json
+          python .github/scripts/compiled_components.py \
+            --merge sbom/syft.cdx.json --out sbom/pqc-gateway-image.cdx.json
+          rm sbom/syft.cdx.json
 
       - name: Publish artifacts (SBOM + reports)
         if: always()

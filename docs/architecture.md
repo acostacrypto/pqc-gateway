@@ -20,7 +20,8 @@ Before building `oqs-provider`, `docker/enable-x25519-bikel1.sh` enables one
 group that upstream ships disabled
 ([ADR-0003](adr/ADR-0003-comparison-groups-and-measurement.md)).
 
-`docker/Dockerfile.client` extends that image with Python and the CLI.
+`docker/Dockerfile.client` extends that image with Python and the CLI. All
+containers run as an unprivileged user.
 `docker/docker-compose.yml` runs four services and publishes no host port:
 
 - `gateway` generates an ECDSA P-256 demo CA and server certificate at each

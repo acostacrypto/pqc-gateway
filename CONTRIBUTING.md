@@ -44,7 +44,7 @@ educational and small-scale research purposes; the goal is to keep it
 |------|---------|
 | Python | `ruff` (lint), `pytest` (tests), `bandit` (static security) |
 | C/C++ | `cppcheck` / `clang-tidy` (once there is source code) |
-| Dependencies | `pip-audit`, Dependabot |
+| Dependencies | `pip-audit`, Trivy, Grype (see [ADR-0006](docs/adr/ADR-0006-ci-gates-and-sbom.md)) |
 | Containers | `trivy` (vulnerabilities), `syft` (SBOM) |
 | Secrets | `gitleaks` (pre-commit and CI) |
 | Versioning | `vX.Y.Z` semantic tags with release notes |

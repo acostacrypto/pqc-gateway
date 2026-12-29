@@ -10,9 +10,12 @@
 ###############################################################################
 
 # Pin the official multi-platform index rather than a platform-specific manifest.
-ARG BASE_IMAGE=docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+ARG BASE_IMAGE=docker.io/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 ARG PREFIX=/opt/ossl
-# Full commits for the upstream liboqs 0.16.0 and oqs-provider 0.12.0 releases.
+# Full commits for the upstream liboqs and oqs-provider releases. Update each
+# version together with its commit: the SBOM is completed from these lines.
+ARG LIBOQS_VERSION=0.16.0
+ARG OQS_PROVIDER_VERSION=0.12.0
 ARG LIBOQS_REF=5a1a854b0dc9f2141bdc771c555ee60c37950183
 ARG OQS_PROVIDER_REF=7e9d095aff7967fab9a8ce693e3da5357dc59d58
 # Stable nginx release. Update the version and its SHA-256 together.
@@ -193,8 +196,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV PQC_LIBOQS_REF=${LIBOQS_REF} \
     PQC_OQS_PROVIDER_REF=${OQS_PROVIDER_REF}
 
+# Upgrade first: the pinned base can be behind the distribution's security fixes.
 # --no-install-recommends: only ca-certificates (for TLS)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -228,5 +232,12 @@ WORKDIR /work
 # OpenSSL's default provider can pass the ML-KEM and ML-DSA smoke tests alone.
 RUN --mount=type=bind,source=docker/check-runtime-provider.sh,target=/tmp/check-runtime-provider.sh \
     openssl version && sh /tmp/check-runtime-provider.sh
+
+# Run without root. The directories for CA certificates exist with this owner so
+# that new volumes mounted on them are writable by the servers.
+RUN groupadd --gid 10001 pqc \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin pqc \
+    && install -d -o pqc -g pqc /run/pqc-trust /run/pqc-proxy-trust
+USER 10001:10001
 
 CMD ["bash"]

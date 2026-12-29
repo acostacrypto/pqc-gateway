@@ -73,8 +73,9 @@ jobs:
           retention-days: 30
 
   # ---------------------------------------------------------------------------
-  # 3) Repository surface: vulnerabilities and misconfigurations
-  #    (uses the SAME build cache as ci.yml to avoid rebuilding the stack)
+  # 3) Repository surface: vulnerabilities, Dockerfile configuration and the
+  #    components compiled from source (ADR-0006). A required check: keep its
+  #    name, or update branch protection with it.
   # ---------------------------------------------------------------------------
   filesystem-scan:
     name: Trivy fs (dependencies / misconfig)
@@ -82,16 +83,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-
       - name: Repository scan (Trivy fs)
+        shell: bash
         run: |
           mkdir -p security-reports
           docker run --rm \
             -v "${{ github.workspace }}:/src:ro" \
-            aquasec/trivy:latest fs \
-            --severity HIGH,CRITICAL --exit-code 0 --format table \
+            aquasec/trivy:latest fs --ignorefile /src/.trivyignore.yaml \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table \
             /src | tee security-reports/trivy-fs.txt
+
+      - name: Configuration gate (Dockerfiles)
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src:ro" \
+            aquasec/trivy:latest config --ignorefile /src/.trivyignore.yaml \
+            --severity HIGH,CRITICAL --exit-code 1 --format table \
+            /src | tee security-reports/trivy-config.txt
+
+      - name: Components compiled from source (Grype)
+        shell: bash
+        run: |
+          python3 .github/scripts/compiled_components.py --out security-reports/compiled.cdx.json
+          python3 .github/scripts/compiled_components.py --canary --out canary.cdx.json
+          grype() {
+            docker run --rm -v "$PWD:/w:ro" -v grype-db:/db -e GRYPE_DB_CACHE_DIR=/db \
+              anchore/grype:latest "$@"
+          }
+          # The canary has known vulnerabilities: finding none would mean that
+          # the scan below proves nothing.
+          if grype sbom:/w/canary.cdx.json --fail-on high >/dev/null 2>&1; then
+            echo "::error::Grype did not match the canary component."
+            exit 1
+          fi
+          grype sbom:/w/security-reports/compiled.cdx.json -c /w/.grype.yaml --fail-on high \
+            | tee security-reports/grype-compiled.txt
 
       - name: Publish reports
         if: always()

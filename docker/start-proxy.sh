@@ -23,6 +23,12 @@ pid $private/nginx.pid;
 error_log /dev/stderr warn;
 events {}
 http {
+    # Writable by the unprivileged user.
+    client_body_temp_path $private/client_body;
+    proxy_temp_path $private/proxy;
+    fastcgi_temp_path $private/fastcgi;
+    uwsgi_temp_path $private/uwsgi;
+    scgi_temp_path $private/scgi;
     server_tokens off;
     log_format tls '\$remote_addr "\$request" \$status profile=$profile group=\$ssl_curve';
     access_log /dev/stdout tls;
