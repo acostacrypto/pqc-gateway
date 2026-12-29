@@ -121,6 +121,19 @@ python benchmarks/scripts/run_benchmark.py
 The gateway healthcheck makes handshakes only until the lab is ready, so it does
 not add CPU load to a run.
 
+Then summarise the newest run, or the CSV given as argument:
+
+```bash
+python benchmarks/scripts/analyze.py
+```
+
+It writes `summary.csv`, `report.md` and `chart.svg` next to the run. Warm-ups
+are left out. Failed attempts count in the success rate, and attempts with a
+measurement issue give no metric values. Quartiles use linear interpolation
+(`statistics.quantiles`, inclusive method). Differences and ratios compare each
+hybrid's median with the classical median of its family. The limits listed in
+the report come from the metadata and do not replace your own review.
+
 Save a tidy CSV with one row per attempt and a metadata file for each run.
 
 | CSV fields | Content |

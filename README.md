@@ -59,6 +59,12 @@ It runs 5 warm-ups and 100 measured attempts per group and writes a CSV and a
 metadata file to `benchmarks/results/`. See
 [`docs/methodology.md`](docs/methodology.md). Add `--reps 5` for a quick pilot.
 
+Summarise the newest run as a report, a summary CSV and a chart:
+
+```bash
+python benchmarks/scripts/analyze.py
+```
+
 ## Run the checks
 
 The Dockerfile pins both OQS sources to
