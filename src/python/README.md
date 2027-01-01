@@ -1,37 +1,25 @@
 # `src/python` — harness and orchestration
 
-Python code for the project: benchmarking orchestration, result analysis and
-support scripts.
+The `pqc_gateway` package. It needs only the Python standard library; OpenSSL
+performs the handshakes.
 
-```
-src/python/
-└── pqc_gateway/
-    ├── __init__.py   # package version
-    └── cli.py        # harness CLI (`bench` subcommand)
-```
+| Module | Content |
+|---|---|
+| `cli.py` | The command line: `check`, `request` and `bench`. |
+| `check.py` | One verified TLS 1.3 connection through `openssl s_client`. |
+| `bench.py` | The benchmark: drives `tlsbench` and writes CSV and metadata. |
+| `profiles.py` | The compared groups and the policy profiles. |
+| `backend.py` | The synthetic HTTP backend behind the gateway. |
 
-## Usage
+`check`, `request` and `bench` are meant to run in the lab's `client` container;
+see the [root README](../../README.md). To run the benchmark from the host, use
+[`benchmarks/scripts/run_benchmark.py`](../../benchmarks/scripts/README.md).
+
+From the repository root:
 
 ```bash
-# From the repository root
 python -m pip install -e ".[dev]"
 python -m pqc_gateway.cli --help
 pytest
 ruff check .
 ```
-
-`pyproject.toml` configures `pythonpath` so `pytest` can also find the
-package without an editable install.
-
-## Design
-
-- **`bench`** is the entry point for the planned TLS lab experiment. It
-  will run the conditions in [the methodology](../../docs/methodology.md)
-  and write one CSV row per attempt with separate run metadata.
-- OpenSSL performs the handshake. Python orchestrates and records results.
-  The current client image has no PyPI runtime dependencies.
-
-## Status
-
-The `bench` subcommand parses arguments and raises `NotImplementedError`
-when invoked to run measurements.

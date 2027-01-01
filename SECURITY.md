@@ -53,5 +53,7 @@ This repository is only responsible for its own code and configuration.
   absence of secrets.
 - **Trivy/Syft** do not replace a professional audit; their results depend on
   the age of their vulnerability databases.
-- **cosign keyless** depends on the availability of the Sigstore services
-  (Fulcio/Rekor). Local-key signing is available as an alternative.
+- **Grype** matches the components compiled from source by version: it can
+  report a finding that does not apply or miss an advisory. Assessed findings are
+  in [ADR-0006](docs/adr/ADR-0006-ci-gates-and-sbom.md#assessed-findings).
+- No release has been published and no image is signed.

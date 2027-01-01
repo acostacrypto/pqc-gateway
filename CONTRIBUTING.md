@@ -14,12 +14,16 @@ educational and small-scale research purposes; the goal is to keep it
    ruff check .
    pytest
    ```
+   Changes to the images, the lab or the measurements also need the Docker
+   tests: `PQC_LAB_TEST=1 pytest tests/integration`.
 4. Open a **Pull Request** against `main` describing:
    - what changes and why;
    - how it was verified (commands run, captures, results);
    - security / supply-chain impact, if any.
-5. **`main` is protected**: a PR and at least **1 approval** are required
-   before merge (no *force-push*, no branch deletion).
+5. **`main` is protected**: changes go through a pull request with all the
+   required checks passing and the branch up to date; no *force-push* or branch
+   deletion. While the project has a single maintainer, no approval from another
+   person is required.
 
 ## Project rules
 
@@ -43,11 +47,11 @@ educational and small-scale research purposes; the goal is to keep it
 | Area | Tooling |
 |------|---------|
 | Python | `ruff` (lint), `pytest` (tests), `bandit` (static security) |
-| C/C++ | `cppcheck` / `clang-tidy` (once there is source code) |
+| C/C++ | `cppcheck`, and warnings as errors in the build |
 | Dependencies | `pip-audit`, Trivy, Grype (see [ADR-0006](docs/adr/ADR-0006-ci-gates-and-sbom.md)) |
 | Containers | `trivy` (vulnerabilities), `syft` (SBOM) |
-| Secrets | `gitleaks` (pre-commit and CI) |
-| Versioning | `vX.Y.Z` semantic tags with release notes |
+| Secrets | `gitleaks` (CI) |
+| Versioning | `vX.Y.Z` semantic tags; the release workflow is disabled |
 
 ## Code of conduct
 

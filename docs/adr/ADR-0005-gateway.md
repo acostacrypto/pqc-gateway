@@ -33,7 +33,9 @@ distribution's OpenSSL, which has no ML-KEM.
 ## Consequences
 
 - A compiled nginx, like the compiled OpenSSL, may be missing from the
-  automatic SBOM. This is open for the CI session.
+  automatic SBOM. Resolved later by
+  [ADR-0006](ADR-0006-ci-gates-and-sbom.md), which declares the compiled
+  components from the pins.
 - Updating nginx means updating its version and digest together.
 - The proxy's performance is not measured; handshake figures come from the lab.
 - The link between proxy and backend is plain HTTP inside one machine.

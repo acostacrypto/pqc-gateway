@@ -2,8 +2,9 @@
 
 ## Current implementation
 
-`docker/Dockerfile.gateway` builds OpenSSL 3.5.10, `liboqs` and `oqs-provider`,
-then copies the installed tree into a runtime image. Both OQS sources use
+`docker/Dockerfile.gateway` builds OpenSSL 3.5.10, `liboqs`, `oqs-provider`,
+the `tlsbench` measurement utility and nginx, then copies the installed tree
+into a runtime image. Both OQS sources use
 exact Git commit pins. OpenSSL configuration loads `default` and
 `oqsprovider`; the build lists the providers and exercises ML-KEM and
 ML-DSA operations. Those tests neither identify which provider supplied the
@@ -35,9 +36,10 @@ containers run as an unprivileged user.
 - `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
   verifies the certificate, server name, TLS version and negotiated group.
 
-A third listener, port 4435, is the server mode of `tlsbench`
+Also in `gateway`, port 4435 is the server mode of `tlsbench`
 ([`src/cpp/`](../src/cpp/)), the measurement utility built into the image; it
-accepts the 16 groups. All servers handle one connection at a time.
+accepts the 16 groups. The listeners of `gateway` handle one connection at a
+time.
 `pqc_gateway.cli bench` drives `tlsbench` from the client container, and
 `benchmarks/scripts/run_benchmark.py` runs it from the host.
 
@@ -59,7 +61,7 @@ build arguments accept full lowercase Git commit SHAs only, not tags or
 branches. These pins fix the OQS sources, not every image input: the default
 Ubuntu base image is pinned by digest, but apt packages are still mutable.
 
-## Target 1: reproducible TLS lab with measurements
+## The TLS lab and its measurements
 
 ```mermaid
 flowchart LR
@@ -86,7 +88,7 @@ Benchmark the TLS handshake in this topology using
 [`methodology.md`](methodology.md). Record the implementation, configuration
 and observed outcome for each condition.
 
-## Target 2: minimal gateway
+## The gateway
 
 ```mermaid
 flowchart LR

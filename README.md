@@ -4,18 +4,35 @@
 [![Security](https://github.com/acostacrypto/pqc-gateway/actions/workflows/security.yml/badge.svg)](https://github.com/acostacrypto/pqc-gateway/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-PQC-Gateway is a portfolio project studying what changes when TLS 1.3 uses
-hybrid key establishment instead of classical X25519. It is designed for
-local experiments with synthetic traffic.
+A local lab that measures **what hybrid post-quantum key establishment costs in
+TLS 1.3**, with the code, the protocol and the data needed to check the answer.
+It is a portfolio project for experiments with synthetic traffic, not for
+production.
 
-**Current status: TLS lab and minimal gateway.** Docker Compose starts a TLS 1.3 server with
-short-lived demo certificates, and a client makes a verified connection with
-any of the 16 [compared groups](docs/methodology.md#conditions-and-controls).
-A benchmark measures all groups with a C utility,
-[`tlsbench`](src/cpp/README.md). The first
-[reference run](docs/results/2026-12-29-reference-run/README.md) is analysed.
-A gateway terminates TLS and forwards to a synthetic HTTP
-backend.
+## Main result
+
+On one laptop, replacing `x25519` with the hybrid `X25519MLKEM768` added
+**0.19 to 0.21 ms** per handshake (median of paired differences, two runs of
+100 attempts per group) and **2302 bytes**, and every attempt succeeded. The
+other 11 hybrids, which use experimental libraries, cost more: the slowest,
+`p521_hqc5`, took 86 ms per handshake against 7.5 ms for `secp521r1`. These are
+local measurements without network latency or loss.
+
+![Median handshake time, CPU time and bytes of the 16 groups](docs/results/2026-12-29-reference-run/chart.svg)
+
+[Full report, method and limits](docs/results/2026-12-29-reference-run/README.md).
+
+## What is in the repository
+
+- A Docker lab with OpenSSL 3.5, `liboqs` and `oqs-provider` built from pinned
+  sources, and 16 [compared groups](docs/methodology.md#conditions-and-controls).
+- A C utility, [`tlsbench`](src/cpp/README.md), that measures time, CPU and
+  bytes of one handshake, and a [protocol](docs/methodology.md) to compare
+  groups with it.
+- A minimal gateway that terminates TLS with a hybrid-only or compatibility
+  [policy](docs/adr/ADR-0004-tls-policy-profiles.md).
+- CI that runs the lab, blocks on vulnerabilities and produces an SBOM
+  ([ADR-0006](docs/adr/ADR-0006-ci-gates-and-sbom.md)).
 
 ## Run the TLS lab
 
@@ -107,7 +124,7 @@ The Dockerfile pins both OQS sources to
 `oqs-provider` and pins the default base image by digest, but Ubuntu packages
 can still change.
 
-To inspect the Python command and run the existing unit tests with Python
+To inspect the Python command and run the unit tests with Python
 3.11 or newer and Git:
 
 ```bash
@@ -117,7 +134,7 @@ pytest
 ruff check .
 ```
 
-`pytest` skips the Docker lab test. To build the images and check all groups,
+`pytest` skips the Docker tests. To build the images and run them,
 run `PQC_LAB_TEST=1 pytest tests/integration`.
 
 ## Repository guide
@@ -125,11 +142,14 @@ run `PQC_LAB_TEST=1 pytest tests/integration`.
 | Path | Contents |
 |---|---|
 | [`docker/`](docker/) | OpenSSL/OQS image, TLS server scripts, client image and Compose definition. |
-| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check and benchmark commands. |
-| [`tests/unit/`](tests/unit/) | Tests for the CLI, connection check, source pins and provider patch. |
+| [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check, gateway request, benchmark and synthetic backend. |
+| [`src/cpp/`](src/cpp/) | The measurement utility. |
+| [`benchmarks/`](benchmarks/) | Scripts that run and analyse a benchmark. |
+| [`tests/`](tests/) | Unit tests, and integration tests that run the lab in Docker. |
 | [`.github/workflows/`](.github/workflows/) | CI and security checks, and a disabled release workflow. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
-| [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment and link to the first reference run. |
+| [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment. |
+| [`docs/results/`](docs/results/) | Analysis of published runs. |
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR workflow,
 [`SECURITY.md`](SECURITY.md) for the reporting policy and

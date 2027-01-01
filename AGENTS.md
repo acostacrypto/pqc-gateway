@@ -8,16 +8,16 @@ TLS 1.3 hybrid key establishment over a classical baseline in a controlled
 local environment. Use existing TLS and cryptographic implementations. The
 project is an experimental lab for synthetic traffic.
 
-Deliver the reproducible TLS lab first. A minimal gateway that terminates TLS
-and proxies to a synthetic HTTP backend is the next milestone. Develop the
-EdTech material in a later session, using the lab and its measured results.
+The reproducible TLS lab and a minimal gateway, which terminates TLS and proxies
+to a synthetic HTTP backend, are in place. Develop the EdTech material in a later
+session, using the lab and its measured results.
 
 ## Current repository
 
 - `docker/Dockerfile.gateway` builds OpenSSL 3.5.10, `liboqs` and `oqs-provider`.
-  Both OQS sources use exact Git commit pins; the image is still a scaffold,
-  not a fully pinned experiment environment. `docker/Dockerfile.client` adds
-  Python to that image.
+  It also builds `tlsbench` and nginx. Both OQS sources use exact Git commit
+  pins; Ubuntu packages are not pinned, so the image is not a fully pinned
+  experiment environment. `docker/Dockerfile.client` adds Python to that image.
 - `docker/docker-compose.yml` runs a TLS 1.3 `s_server` with generated demo
   certificates (port 4433: all 16 groups; 4435: `tlsbench`; 4434 and 4436–4438:
   the policy profiles of `docker/tls-profiles.conf`, ADR-0004)
@@ -28,8 +28,8 @@ EdTech material in a later session, using the lab and its measured results.
   `bench`, which runs the experiment through `tlsbench worker` and writes CSV
   and metadata. `benchmarks/scripts/run_benchmark.py` runs it from the host and
   `analyze.py` summarises a run. `tests/unit/` needs no
-  Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when
-  `PQC_LAB_TEST=1`. `notebooks/` is a placeholder.
+  Docker; `tests/integration/` builds and runs the lab and the gateway when
+  `PQC_LAB_TEST=1`. `notebooks/` holds no notebooks.
 - `.github/workflows/` contains CI and security workflows, and a disabled release
   workflow that has never published an image. Actions are pinned by commit and
   the scanners by digest in `.github/scanners/` (ADR-0006).
@@ -40,10 +40,10 @@ EdTech material in a later session, using the lab and its measured results.
   using the image's `default` and `oqsprovider` configuration. See
   `docs/adr/ADR-0003-comparison-groups-and-measurement.md`. A group listed by
   OpenSSL does not prove it was negotiated or supplied by OQS.
-- Plan for multiple hybrid-only profiles and a separately selected compatibility
-  profile with clearly documented classical negotiation. The lab client will
-  trust the generated demo certificate or CA automatically while validating the
-  certificate and server name. Give the client only public trust material;
+- Keep the hybrid-only profiles and the separately selected compatibility
+  profile, with its classical negotiation documented (ADR-0004). The lab client
+  trusts the generated demo CA automatically while validating the certificate
+  and server name. Give the client only public trust material;
   don't change the host trust store or bake private keys into images.
 - The benchmark must capture client-side elapsed TLS handshake time, TLS bytes
   by direction, client and server CPU time, and connection outcomes, using a C
@@ -52,9 +52,9 @@ EdTech material in a later session, using the lab and its measured results.
   attempts per condition in interleaved blocks. Retain failures and publish raw
   CSV, environment metadata and reproducible analysis. See
   `docs/methodology.md` for metric boundaries and the output schema.
-- Decisions on CI requirements, SBOM coverage and release gates belong in a
-  separate session. Use the existing passing checks when developing and add
-  integration coverage alongside the lab.
+- CI requirements and SBOM coverage are in ADR-0006. Gates on a release are still
+  to be decided. Use the existing passing checks when developing and add
+  integration coverage alongside changes to the lab.
 
 ## Where to work and how to verify
 
@@ -69,12 +69,12 @@ docker build -f docker/Dockerfile.gateway -t pqc-gateway:base .
 ```
 
 The Docker build requires access to a Docker daemon. The Compose config check
-does not prove that the containers build or that TLS works. When the lab is
-implemented, test from a clean checkout and verify the group actually
-negotiated, not just the configured group or available algorithms.
+does not prove that the containers build or that TLS works. Test the lab from a
+clean checkout and verify the group actually negotiated, not just the configured
+group or available algorithms.
 
 Record technical decisions in `docs/adr/`; `docs/architecture.md` describes the
-current topology and the planned stages. Keep `README.md` focused on implemented
+current topology. Keep `README.md` focused on implemented
 features and commands. `docs/portafolio_pqc.md` and
 `docs/plan_ejecucion_pqc_gateway.md` are private local planning documents. Do not
 stage or publish them. Agents must be able to work from this file and other
