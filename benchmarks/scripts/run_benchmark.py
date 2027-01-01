@@ -27,11 +27,11 @@ SYS = Path("/sys")
 # One check after the start, and none during a run of a few minutes.
 HEALTH_INTERVAL = "1h"
 # The variables of docker-compose.yml that pin each measured service.
-CPU_VARIABLES = {"gateway": "PQC_SERVER_CPUS", "client": "PQC_CLIENT_CPUS"}
+CPU_VARIABLES = {"tls-lab": "PQC_SERVER_CPUS", "client": "PQC_CLIENT_CPUS"}
 # Services that take no part in a measurement.
-IDLE = ("proxy", "backend")
+IDLE = ("gateway", "backend")
 # The measured services and the images Compose builds for them.
-SERVICES = {"gateway": "pqc-gateway:base", "client": "pqc-gateway-client:local"}
+SERVICES = {"tls-lab": "pqc-gateway:base", "client": "pqc-gateway-client:local"}
 LABEL = "org.opencontainers.image.revision"
 
 
@@ -154,7 +154,7 @@ def main(arguments: list[str]) -> int:
         name: value for name, value in os.environ.items()
         if name not in (*CPU_VARIABLES.values(), "PQC_HEALTH_INTERVAL")
     } | {"PQC_REVISION": built}
-    pinned = {"gateway": options.server_cpus, "client": options.client_cpus}
+    pinned = {"tls-lab": options.server_cpus, "client": options.client_cpus}
     measuring = normal | {"PQC_HEALTH_INTERVAL": HEALTH_INTERVAL} | {
         CPU_VARIABLES[service]: cpus for service, cpus in pinned.items() if cpus
     }
@@ -187,10 +187,10 @@ def main(arguments: list[str]) -> int:
 
 def measure(options, passed, arguments, revision, changes, containers, stopped):
     """Run ``bench`` in the prepared lab and return the exit code."""
-    built = containers["gateway"][1]
+    built = containers["tls-lab"][1]
     others = output("docker", "ps", "-q")
 
-    server_hash = output(*COMPOSE, "exec", "-T", "gateway", "sha256sum", "/opt/ossl/bin/tlsbench")
+    server_hash = output(*COMPOSE, "exec", "-T", "tls-lab", "sha256sum", "/opt/ossl/bin/tlsbench")
     info = {
         "git_revision": revision,
         "git_uncommitted_changes": None if changes is None else bool(changes),

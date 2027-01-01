@@ -105,8 +105,8 @@ def test_compatible_profile_picks_hybrid_over_the_client_order(lab: None) -> Non
 
     # It gets there with a HelloRetryRequest: the client sent no hybrid share.
     measured = _compose(
-        "exec", "-T", "client", "tlsbench", "client", "--host", "gateway",
-        "--port", str(PROFILES["compatible"].port), "--server-name", "gateway",
+        "exec", "-T", "client", "tlsbench", "client", "--host", "tls-lab",
+        "--port", str(PROFILES["compatible"].port), "--server-name", "tls-lab",
         "--cafile", "/run/pqc-trust/ca.crt", "--group", "x25519:X25519MLKEM768",
     )
     report = json.loads(measured.stdout)
@@ -134,9 +134,9 @@ def test_server_signed_by_an_untrusted_ca_fails(lab: None) -> None:
     assert "certificate verify failed" in result.stderr
 
 
-def _tlsbench(group: str, server_name: str = "gateway") -> subprocess.CompletedProcess[str]:
+def _tlsbench(group: str, server_name: str = "tls-lab") -> subprocess.CompletedProcess[str]:
     return _compose(
-        "exec", "-T", "client", "tlsbench", "client", "--host", "gateway", "--port", "4435",
+        "exec", "-T", "client", "tlsbench", "client", "--host", "tls-lab", "--port", "4435",
         "--server-name", server_name, "--cafile", "/run/pqc-trust/ca.crt", "--group", group,
     )
 
@@ -228,7 +228,7 @@ def test_client_receives_only_the_ca_certificate(lab: None) -> None:
 
 
 def test_the_ca_key_does_not_outlive_the_signing(lab: None) -> None:
-    listing = _compose("exec", "-T", "gateway", "ls", "-A", "/run/pqc-server")
+    listing = _compose("exec", "-T", "tls-lab", "ls", "-A", "/run/pqc-server")
     assert "server.key" in listing.stdout.split(), listing.stderr
     assert "ca.key" not in listing.stdout.split()
 
@@ -251,16 +251,16 @@ def test_run_benchmark_measures_the_images_it_built(lab: None, tmp_path: Path) -
     assert all(image.startswith("sha256:") for image in host["image_ids"].values())
     assert host["server_tlsbench_sha256"] == metadata["environment"]["tlsbench_sha256"]
     assert host["pinned_cpus"] == {"server": "0", "client": "1"}
-    assert host["stopped_services"] == ["proxy", "backend"]
+    assert host["stopped_services"] == ["gateway", "backend"]
 
     # The lab is left as it was: nothing pinned, frequent checks, all services up.
-    for service in ("gateway", "client"):
+    for service in ("tls-lab", "client"):
         container = _compose("ps", "-q", service).stdout.strip()
         found = subprocess.run(
             ["docker", "inspect", "--format", "[{{.HostConfig.CpusetCpus}}] "
              "{{if .Config.Healthcheck}}{{.Config.Healthcheck.Interval}}{{end}}", container],
             capture_output=True, text=True, check=True,
         ).stdout.split()
-        assert found == (["[]", "5s"] if service == "gateway" else ["[]"])
+        assert found == (["[]", "5s"] if service == "tls-lab" else ["[]"])
     up = _compose("ps", "--status", "running", "--services").stdout.split()
-    assert {"gateway", "client", "proxy", "backend"} <= set(up)
+    assert {"tls-lab", "client", "gateway", "backend"} <= set(up)

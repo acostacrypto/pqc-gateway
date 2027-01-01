@@ -18,11 +18,11 @@ session, using the lab and its measured results.
   It also builds `tlsbench` and nginx. Both OQS sources use exact Git commit
   pins; Ubuntu packages are not pinned, so the image is not a fully pinned
   experiment environment. `docker/Dockerfile.client` adds Python to that image.
-- `docker/docker-compose.yml` runs a TLS 1.3 `s_server` with generated demo
+- `docker/docker-compose.yml` runs in `tls-lab` a TLS 1.3 `s_server` with generated demo
   certificates (port 4433: all 16 groups; 4435: `tlsbench`; 4434 and 4436–4438:
   the policy profiles of `docker/tls-profiles.conf`, ADR-0004)
   and a client that trusts only the demo CA. The healthcheck verifies a
-  handshake on 4433 and 4434. `proxy` (nginx, port 8443, `PQC_PROFILE`) forwards
+  handshake on 4433 and 4434. `gateway` (nginx, port 8443, `PQC_PROFILE`) forwards
   to the synthetic `backend` on an internal network (ADR-0005).
 - `src/python/pqc_gateway/cli.py` has `check`, one verified connection, and the
   `bench`, which runs the experiment through `tlsbench worker` and writes CSV

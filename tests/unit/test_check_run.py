@@ -43,7 +43,7 @@ def test_a_good_connection_succeeds(openssl, monkeypatch, capsys) -> None:
     assert cli.main(["check", "--group", "x25519_hqc1"]) == 0
     assert "OK TLS 1.3" in capsys.readouterr().out
     call = json.loads((openssl / "call.json").read_text())
-    assert call["args"][call["args"].index("-connect") + 1] == "gateway:4433"
+    assert call["args"][call["args"].index("-connect") + 1] == "tls-lab:4433"
     assert call["args"][call["args"].index("-groups") + 1] == "x25519_hqc1"
     assert call["stdin"] == ""
 
@@ -108,12 +108,12 @@ def test_the_backend_must_be_told_the_negotiated_group(openssl, monkeypatch, cap
 @pytest.mark.parametrize(
     ("arguments", "offer", "host", "port", "http"),
     [
-        (["check"], "X25519MLKEM768", "gateway", 4433, False),
-        (["check", "--profile", "strict-code"], "x25519_bikel1", "gateway", 4438, False),
-        (["check", "--profile", "strict-code", "--port", "9"], "x25519_bikel1", "gateway", 9,
+        (["check"], "X25519MLKEM768", "tls-lab", 4433, False),
+        (["check", "--profile", "strict-code"], "x25519_bikel1", "tls-lab", 4438, False),
+        (["check", "--profile", "strict-code", "--port", "9"], "x25519_bikel1", "tls-lab", 9,
          False),
-        (["request"], "X25519MLKEM768", "proxy", 8443, True),
-        (["request", "--profile", "strict-code"], "x25519_bikel1", "proxy", 8443, True),
+        (["request"], "X25519MLKEM768", "gateway", 8443, True),
+        (["request", "--profile", "strict-code"], "x25519_bikel1", "gateway", 8443, True),
     ],
 )
 def test_defaults_of_check_and_request(
@@ -123,7 +123,7 @@ def test_defaults_of_check_and_request(
     monkeypatch.setattr(check, "run", lambda *args, **options: calls.append((args, options)) or 7)
     assert cli.main(arguments) == 7
     [(args, options)] = calls
-    trust = "/run/pqc-proxy-trust/ca.crt" if host == "proxy" else "/run/pqc-trust/ca.crt"
+    trust = "/run/pqc-gateway-trust/ca.crt" if host == "gateway" else "/run/pqc-trust/ca.crt"
     assert args == (offer, host, port, host, trust)
     assert options["http"] is http
     assert (options["profile"].name if options["profile"] else None) == (
@@ -136,7 +136,7 @@ def test_bench_uses_the_measurement_server(monkeypatch) -> None:
     monkeypatch.setattr(bench, "run", lambda args: calls.append(args) or 7)
     assert cli.main(["bench"]) == 7
     [args] = calls
-    assert (args.host, args.port, args.server_name) == ("gateway", 4435, "gateway")
+    assert (args.host, args.port, args.server_name) == ("tls-lab", 4435, "tls-lab")
     assert (args.reps, args.warmups, args.seed) == (1000, 5, None)
 
 

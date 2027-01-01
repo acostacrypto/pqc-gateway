@@ -14,7 +14,7 @@ if [ -z "$groups" ]; then
 fi
 
 rm -f "$private/ready"
-sh /usr/local/bin/make-certs "$private" /run/pqc-trust proxy
+sh /usr/local/bin/make-certs "$private" /run/pqc-trust gateway
 
 cat > "$private/nginx.conf" <<CONF
 daemon off;
@@ -41,7 +41,7 @@ http {
     }
     server {
         listen 8443 ssl;
-        server_name proxy;
+        server_name gateway;
         ssl_certificate $private/server.crt;
         ssl_certificate_key $private/server.key;
         ssl_protocols TLSv1.3;

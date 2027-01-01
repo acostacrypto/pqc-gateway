@@ -33,5 +33,5 @@ def test_client_build_uses_the_gateway_build_target() -> None:
     client = targets["client"]
     base_alias = client.get("args", {}).get("BASE_IMAGE")
     assert base_alias, "The client must use a named build context as its base"
-    assert client.get("contexts", {}).get(base_alias) == "target:gateway"
-    assert "gateway" in targets
+    assert client.get("contexts", {}).get(base_alias) == "target:tls-lab"
+    assert "tls-lab" in targets

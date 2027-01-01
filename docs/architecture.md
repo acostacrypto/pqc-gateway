@@ -26,7 +26,7 @@ containers run as an unprivileged user, without capabilities and with a
 read-only root filesystem ([ADR-0007](adr/ADR-0007-container-hardening.md)).
 `docker/docker-compose.yml` runs four services and publishes no host port:
 
-- `gateway` generates an ECDSA P-256 demo CA and server certificate at each
+- `tls-lab` generates an ECDSA P-256 demo CA and server certificate at each
   start, then runs `openssl s_server` listeners for TLS 1.3: port 4433
   accepts the 16 compared groups, and each
   [policy profile](adr/ADR-0004-tls-policy-profiles.md) has its own port
@@ -37,14 +37,14 @@ read-only root filesystem ([ADR-0007](adr/ADR-0007-container-hardening.md)).
 - `client` mounts only the CA certificate, read-only. `pqc_gateway.cli check`
   verifies the certificate, server name, TLS version and negotiated group.
 
-Also in `gateway`, port 4435 is the server mode of `tlsbench`
+Also in `tls-lab`, port 4435 is the server mode of `tlsbench`
 ([`src/cpp/`](../src/cpp/)), the measurement utility built into the image; it
-accepts the 16 groups. The listeners of `gateway` handle one connection at a
+accepts the 16 groups. The listeners of `tls-lab` handle one connection at a
 time.
 `pqc_gateway.cli bench` drives `tlsbench` from the client container, and
 `benchmarks/scripts/run_benchmark.py` runs it from the host.
 
-The other two services are the gateway, described below.
+The other two services, `gateway` and `backend`, are described below.
 
 ### OQS source pins
 
@@ -97,12 +97,12 @@ flowchart LR
     G -->|HTTP on internal network| B[Synthetic backend]
 ```
 
-Implemented as described in [ADR-0005](adr/ADR-0005-gateway.md). The `proxy`
+Implemented as described in [ADR-0005](adr/ADR-0005-gateway.md). The `gateway`
 service runs nginx on port 8443 with one
 [policy profile](adr/ADR-0004-tls-policy-profiles.md) and its own ephemeral CA.
 The `backend` service is only on an internal network and answers with its
-identity and the TLS group the proxy reports. `pqc_gateway.cli request` sends
-one verified request. Report any proxy measurement separately from lab
+identity and the TLS group the gateway reports. `pqc_gateway.cli request` sends
+one verified request. Report any gateway measurement separately from lab
 handshake measurements.
 
 ## Trust boundaries and risks

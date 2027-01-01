@@ -78,18 +78,18 @@ docker compose -f docker/docker-compose.yml down --volumes
 
 ## Send a request through the gateway
 
-The same `up` command starts the gateway: nginx on `proxy:8443`, with a
+The same `up` command starts the gateway: nginx on `gateway:8443`, with a
 backend that only it can reach ([ADR-0005](docs/adr/ADR-0005-gateway.md)).
 
 ```bash
 docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.cli request --profile strict-standard
 ```
 
-The proxy runs one profile, `strict-standard` by default. To start it with
+The gateway runs one profile, `strict-standard` by default. To start it with
 another:
 
 ```bash
-PQC_PROFILE=compatible docker compose -f docker/docker-compose.yml up -d --wait proxy
+PQC_PROFILE=compatible docker compose -f docker/docker-compose.yml up -d --wait gateway
 ```
 
 ```bash
