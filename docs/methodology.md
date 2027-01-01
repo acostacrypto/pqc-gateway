@@ -105,9 +105,10 @@ primary metrics.
 3. Keep failed attempts in the denominator. Report measured metrics for
    valid successful attempts and document any technical exclusion separately.
    Preserve slow or large observations that were validly measured.
-4. Publish per-condition median and IQR, success counts and rates, and the
-   difference in medians between each hybrid and its family's classical group. Report null or
-   negative differences and explain limits on generalization.
+4. Publish per-condition median and IQR, success counts and rates, and for each
+   hybrid its paired difference from the classical group of its family (see
+   [analysis](#analysis)), with the difference of medians beside it. Report null
+   or negative differences and explain limits on generalization.
 
 ## Data and reproducibility
 
@@ -135,12 +136,32 @@ Then summarise the newest run, or the CSV given as argument:
 python benchmarks/scripts/analyze.py
 ```
 
-It writes `summary.csv`, `report.md` and `chart.svg` next to the run. Warm-ups
-are left out. Failed attempts count in the success rate, and attempts with a
-measurement issue give no metric values. Quartiles use linear interpolation
-(`statistics.quantiles`, inclusive method). Differences and ratios compare each
-hybrid's median with the classical median of its family. The limits listed in
+It writes `summary.csv`, `report.md` and `chart.svg` next to the run. With
+`--compare OTHER.csv` it also writes `repeatability.md`. The limits listed in
 the report come from the metadata and do not replace your own review.
+
+### Analysis
+
+Warm-ups are left out. Failed attempts count in the success rate, and attempts
+with a measurement issue give no metric values. Quartiles use linear
+interpolation (`statistics.quantiles`, inclusive method).
+
+Each block measures every group once, close in time, so the main estimate of the
+cost of a hybrid is the **median of the per-block differences** from the
+classical group of its family. A block in which either of the two has no valid
+measurement is left out of that pair, and the number of pairs is reported. For
+elapsed time, CPU time of both endpoints and total bytes, a 95 % percentile
+bootstrap interval of that median is given (2,000 resamples of the blocks, fixed
+seed). It treats blocks as independent and describes one run only.
+
+The report also gives the difference and ratio of the two groups' medians, and
+for elapsed time how it spreads: the share of attempts above 1.4 times the group
+median, the drift between the two halves of the run, and CPU time over elapsed
+time.
+
+Protocol version 2 added the paired estimate and these variability figures. It
+changes the analysis, not the measurement, and was applied to the runs of
+2026-12-29, made with version 1.
 
 Save a tidy CSV with one row per attempt and a metadata file for each run.
 

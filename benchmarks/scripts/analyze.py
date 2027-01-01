@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Summarise one benchmark run as docs/methodology.md defines it.
 
-    python benchmarks/scripts/analyze.py [RUN.csv] [--out DIR]
+    python benchmarks/scripts/analyze.py [RUN.csv] [--out DIR] [--compare OTHER.csv]
 
 Without RUN.csv, takes the newest run in benchmarks/results/. Writes
-``summary.csv``, ``report.md`` and ``chart.svg`` to ``<RUN>.analysis/``.
+``summary.csv``, ``report.md`` and ``chart.svg`` to ``<RUN>.analysis/``, and
+with ``--compare`` also ``repeatability.md``.
 Needs only the standard library; the same input gives the same output.
 """
 
 import argparse
 import csv
 import json
+import random
 import statistics
 import sys
 from html import escape
@@ -29,6 +31,11 @@ METRICS = {
     "bytes_total": ("TLS bytes, total", 0),
 }
 CHART_METRICS = ("handshake_ms", "cpu_total_ms", "bytes_total")
+# Bootstrap interval of the median of the per-block differences (95 %).
+RESAMPLES = 2000
+BOOTSTRAP_SEED = 20261229
+# An attempt slower than this many times its group's median counts as slow.
+SLOW = 1.4
 # Kind of group -> colour: fixed slots of a colour-blind-checked palette.
 KINDS = {"Classical": "#257de0", "ML-KEM": "#f47230", "BIKE": "#00b894", "HQC": "#f2a600"}
 
@@ -62,6 +69,50 @@ def spread(values: list[float]) -> tuple[float, float, float]:
     return median, q1, q3
 
 
+def paired(
+    values: dict[str, float], reference: dict[str, float], seed: str | None
+) -> tuple[int, float | None, float | None, float | None, int]:
+    """Compare two conditions within each block that has a valid value of both.
+
+    Returns the number of pairs, the median difference, its 95 % percentile
+    bootstrap interval (only with a ``seed``) and how many differences are
+    positive. A block that misses either member is left out.
+    """
+    differences = [values[b] - reference[b] for b in values if b in reference]
+    if not differences:
+        return 0, None, None, None, 0
+    low = high = None
+    if seed is not None:
+        source = random.Random(f"{BOOTSTRAP_SEED}:{seed}")
+        medians = sorted(
+            statistics.median(source.choices(differences, k=len(differences)))
+            for _ in range(RESAMPLES)
+        )
+        low, high = medians[int(0.025 * RESAMPLES)], medians[int(0.975 * RESAMPLES) - 1]
+    return (
+        len(differences), statistics.median(differences), low, high,
+        sum(difference > 0 for difference in differences),
+    )
+
+
+def variability(valid: list[dict], entry: dict) -> dict:
+    """How the valid handshakes of one condition spread, in the order they were made."""
+    times = [float(row["handshake_ms"]) for row in valid if row["handshake_ms"]]
+    median, cpu = entry["handshake_ms_median"], entry["cpu_total_ms_median"]
+    slow = [value / median for value in times if value > SLOW * median] if times else []
+    half = len(times) // 2
+    sizes = [float(row["bytes_total"]) for row in valid if row["bytes_total"]]
+    return {
+        "slow_share": len(slow) / len(times) if times else None,
+        "slow_typical": statistics.median(slow) if slow else None,
+        "drift": (
+            statistics.median(times[half:]) / statistics.median(times[:half]) if half else None
+        ),
+        "cpu_over_elapsed": cpu / median if cpu is not None and median else None,
+        "bytes_total_range": max(sizes) - min(sizes) if sizes else None,
+    }
+
+
 def summarise(rows: list[dict]) -> list[dict]:
     """One entry per condition, in family order, from the measured attempts.
 
@@ -77,10 +128,14 @@ def summarise(rows: list[dict]) -> list[dict]:
         return FAMILIES.index(family), list(KINDS).index(kind(name))
 
     summary = []
+    # Valid rows of each condition, in the order of their blocks.
+    kept: dict[str, list[dict]] = {}
     for name in sorted(conditions, key=order):
         attempts = conditions[name]
         succeeded = [row for row in attempts if row["success"] == "true"]
         valid = [row for row in succeeded if not row["measurement_issue"]]
+        valid.sort(key=lambda row: int(row["block"]))
+        kept[name] = valid
         entry = {
             "condition": name,
             "family": attempts[0]["family"],
@@ -105,6 +160,7 @@ def summarise(rows: list[dict]) -> list[dict]:
                 f"{metric}_q3": q3,
                 f"{metric}_iqr": None if median is None else q3 - q1,
             }
+        entry |= variability(valid, entry)
         summary.append(entry)
 
     # Each hybrid against the classical group of its family.
@@ -117,6 +173,21 @@ def summarise(rows: list[dict]) -> list[dict]:
             hybrid = entry is not base and value is not None and reference is not None
             entry[f"{metric}_diff"] = value - reference if hybrid else None
             entry[f"{metric}_ratio"] = value / reference if hybrid and reference else None
+            pairs, difference, low, high, positive = 0, None, None, None, 0
+            if base is not None and entry is not base:
+                by_block = [
+                    {row["block"]: float(row[metric]) for row in kept[name] if row[metric]}
+                    for name in (entry["condition"], base["condition"])
+                ]
+                seed = f"{entry['condition']}:{metric}" if metric in CHART_METRICS else None
+                pairs, difference, low, high, positive = paired(*by_block, seed)
+            entry |= {
+                f"{metric}_pairs": pairs,
+                f"{metric}_paired_diff": difference,
+                f"{metric}_paired_low": low,
+                f"{metric}_paired_high": high,
+                f"{metric}_pairs_positive": positive,
+            }
     return summary
 
 
@@ -157,6 +228,8 @@ def limits(summary: list[dict], metadata: dict) -> list[str]:
     if any(e["successes"] < e["attempts"] for e in summary):
         notes.append("Some attempts failed; metrics describe only the successful ones.")
     notes += [
+        "The interval of a paired difference is a bootstrap over blocks, which treats them "
+        "as independent. It describes this run, not another day or machine.",
         "Differences between groups include differences between implementations (OpenSSL "
         "native code, liboqs portable code and liboqs code using CPU extensions).",
         "Families pair components of different nominal strength; compare the NIST category.",
@@ -165,6 +238,41 @@ def limits(summary: list[dict], metadata: dict) -> list[str]:
         "One machine, containers on a local bridge network: no real network latency or loss.",
     ]
     return notes
+
+
+def interval(entry: dict, metric: str, decimals: int) -> str:
+    low, high = entry[f"{metric}_paired_low"], entry[f"{metric}_paired_high"]
+    if low is None:
+        return "—"
+    return f"{number(low, decimals, signed=True)} to {number(high, decimals, signed=True)}"
+
+
+def headline(summary: list[dict]) -> list[str]:
+    """The table of the main results: medians and paired differences."""
+    columns = (("handshake_ms", 2), ("cpu_total_ms", 2), ("bytes_total", 0))
+    lines = [
+        "| Family | Group | Handshake ms | vs classical [95 %] | CPU ms (both) "
+        "| vs classical [95 %] | TLS bytes | vs classical |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for e in summary:
+        cells = [e["family"], f"`{e['condition']}`"]
+        for metric, decimals in columns:
+            difference = e[f"{metric}_paired_diff"]
+            low, high = e[f"{metric}_paired_low"], e[f"{metric}_paired_high"]
+            ratio = e[f"{metric}_ratio"]
+            cells.append(number(e[f"{metric}_median"], decimals))
+            if difference is None:
+                cells.append("—")
+                continue
+            text = number(difference, decimals, signed=True)
+            if metric != "bytes_total":
+                text += f" [{number(low, decimals)}, {number(high, decimals)}]"
+            if ratio is not None:
+                text += f" ({ratio:.2f}×)"
+            cells.append(text)
+        lines.append(f"| {' | '.join(cells)} |")
+    return lines
 
 
 def report(run: str, summary: list[dict], metadata: dict) -> str:
@@ -179,7 +287,14 @@ def report(run: str, summary: list[dict], metadata: dict) -> str:
         ("Order seed", metadata.get("seed")),
     ):
         lines.append(f"- {label}: {value if value is not None else 'not recorded'}")
-    lines += ["", "![Medians by group](chart.svg)", "", "## Connection outcomes", ""]
+    lines += ["", "![Medians by group](chart.svg)", "", "## Main results", ""]
+    lines += [
+        "Differences are the median of the per-block differences between a hybrid and the "
+        "classical group of its family. The ratio compares the two medians.",
+        "",
+    ]
+    lines += headline(summary)
+    lines += ["", "## Connection outcomes", ""]
     lines += [
         "| Family | Group | NIST category | Provider | Success | Excluded measurements |",
         "|---|---|---|---|---|---|",
@@ -197,8 +312,9 @@ def report(run: str, summary: list[dict], metadata: dict) -> str:
     for metric, (title, decimals) in METRICS.items():
         lines += [
             "", f"## {title}", "",
-            "| Family | Group | n | Median | IQR | Difference from classical | Ratio |",
-            "|---|---|---|---|---|---|---|",
+            "| Family | Group | n | Median | IQR | Paired difference | 95 % interval | Pairs "
+            "| Difference of medians | Ratio |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for e in summary:
             ratio = e[f"{metric}_ratio"]
@@ -206,9 +322,29 @@ def report(run: str, summary: list[dict], metadata: dict) -> str:
                 f"| {e['family']} | `{e['condition']}` | {e[f'{metric}_n']} "
                 f"| {number(e[f'{metric}_median'], decimals)} "
                 f"| {number(e[f'{metric}_iqr'], decimals)} "
+                f"| {number(e[f'{metric}_paired_diff'], decimals, signed=True)} "
+                f"| {interval(e, metric, decimals)} "
+                f"| {e[f'{metric}_pairs'] or '—'} "
                 f"| {number(e[f'{metric}_diff'], decimals, signed=True)} "
                 f"| {'—' if ratio is None else f'{ratio:.2f}×'} |"
             )
+    lines += [
+        "", "## Variability of the elapsed time", "",
+        f"Slow attempts took more than {SLOW} times the median of their group. Drift is the "
+        "median of the second half of the run over that of the first.",
+        "",
+        "| Family | Group | Slow attempts | Typical slow/median | Drift "
+        "| CPU (both) / elapsed | Range of TLS bytes |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for e in summary:
+        share = e["slow_share"]
+        lines.append(
+            f"| {e['family']} | `{e['condition']}` "
+            f"| {'—' if share is None else f'{share:.0%}'} "
+            f"| {number(e['slow_typical'], 2)} | {number(e['drift'], 2)} "
+            f"| {number(e['cpu_over_elapsed'], 2)} | {number(e['bytes_total_range'], 0)} |"
+        )
     lines += ["", "## Limits of validity", ""]
     lines += [f"- {note}" for note in limits(summary, metadata)]
     return "\n".join(lines) + "\n"
@@ -275,10 +411,70 @@ def chart(summary: list[dict]) -> str:
     return "\n".join(out) + "\n"
 
 
+def repeatability(runs: list[str], summaries: list[list[dict]], metadata: list[dict]) -> str:
+    """Compare the medians of two runs of the same conditions."""
+    first, second = ({e["condition"]: e for e in summary} for summary in summaries)
+    if first.keys() != second.keys():
+        raise ValueError("the runs do not measure the same groups")
+
+    def ranking(run: dict, metric: str) -> list[str]:
+        return sorted(run, key=lambda name: (run[name][f"{metric}_median"], name))
+
+    def change(name: str, metric: str) -> float:
+        return second[name][f"{metric}_median"] / first[name][f"{metric}_median"] - 1
+
+    lines = [f"# Repeatability of `{runs[0]}` in `{runs[1]}`", ""]
+    for label, metric in (("elapsed time", "handshake_ms"), ("TLS bytes", "bytes_total")):
+        same = ranking(first, metric) == ranking(second, metric)
+        lines.append(f"- Ranking of the groups by median {label}: {'same' if same else 'differs'}.")
+    same = all(first[n]["bytes_total_median"] == second[n]["bytes_total_median"] for n in first)
+    lines.append(f"- Median TLS bytes of every group: {'equal' if same else 'not equal'}.")
+    for label, metric in (("elapsed time", "handshake_ms"), ("CPU time", "cpu_total_ms")):
+        changes = [change(name, metric) for name in first]
+        lines.append(
+            f"- Median {label} changed between {min(changes):+.1%} and {max(changes):+.1%}."
+        )
+    grew = sum(second[n]["handshake_ms_iqr"] > first[n]["handshake_ms_iqr"] for n in first)
+    lines.append(f"- The IQR of the elapsed time grew in {grew} of {len(first)} groups.")
+    loads = [meta.get("load_average_start") for meta in metadata]
+    if all(loads):
+        lines.append(
+            f"- One-minute load average at start: {loads[0][0]:.2f} and {loads[1][0]:.2f}."
+        )
+    lines += [
+        "",
+        "| Group | Handshake ms, run 1 | run 2 | Change | Ratio to classical, run 1 | run 2 "
+        "| Paired difference ms, run 1 | run 2 |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for name in first:
+        ratios = [run[name]["handshake_ms_ratio"] for run in (first, second)]
+        differences = [run[name]["handshake_ms_paired_diff"] for run in (first, second)]
+        lines.append(
+            f"| `{name}` | {number(first[name]['handshake_ms_median'], 2)} "
+            f"| {number(second[name]['handshake_ms_median'], 2)} "
+            f"| {change(name, 'handshake_ms'):+.1%} "
+            + "".join(f"| {'—' if r is None else f'{r:.2f}×'} " for r in ratios)
+            + "".join(f"| {number(d, 2, signed=True)} " for d in differences)
+            + "|"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def load(data: Path) -> tuple[list[dict], dict]:
+    """Return the rows of a run CSV and its metadata, empty if there is none."""
+    with data.open(newline="", encoding="utf-8") as lines:
+        rows = list(csv.DictReader(lines))
+    meta_path = data.with_name(f"{data.stem}.meta.json")
+    metadata = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    return rows, metadata
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("run", nargs="?", type=Path, help="CSV written by bench.")
     parser.add_argument("--out", type=Path, help="Output directory.")
+    parser.add_argument("--compare", type=Path, help="A second run, for repeatability.md.")
     args = parser.parse_args(argv)
     # Run ids start with the UTC time, so the last name is the newest run.
     runs = sorted(path for path in RESULTS.glob("*.csv"))
@@ -286,23 +482,31 @@ def main(argv: list[str] | None = None) -> int:
     if data is None or not data.is_file():
         print(f"analyze: no run CSV found ({data or RESULTS})", file=sys.stderr)
         return 2
-    with data.open(newline="", encoding="utf-8") as lines:
-        rows = list(csv.DictReader(lines))
+    if args.compare is not None and not args.compare.is_file():
+        print(f"analyze: no run CSV found ({args.compare})", file=sys.stderr)
+        return 2
+    rows, metadata = load(data)
     if not any(row.get("warmup") == "false" for row in rows):
         print(f"analyze: {data} has no measured attempts", file=sys.stderr)
         return 2
-    meta_path = data.with_name(f"{data.stem}.meta.json")
-    metadata = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
 
     summary = summarise(rows)
     out = args.out or data.with_name(f"{data.stem}.analysis")
     out.mkdir(parents=True, exist_ok=True)
     with (out / "summary.csv").open("w", newline="", encoding="utf-8") as target:
-        writer = csv.DictWriter(target, list(summary[0]))
+        writer = csv.DictWriter(target, list(summary[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(summary)
     (out / "report.md").write_text(report(data.stem, summary, metadata), encoding="utf-8")
     (out / "chart.svg").write_text(chart(summary), encoding="utf-8")
+    if args.compare is not None:
+        other_rows, other_metadata = load(args.compare)
+        text = repeatability(
+            [data.stem, args.compare.stem],
+            [summary, summarise(other_rows)],
+            [metadata, other_metadata],
+        )
+        (out / "repeatability.md").write_text(text, encoding="utf-8")
     print(out)
     if missing := [e["condition"] for e in summary if not e["handshake_ms_n"]]:
         print(f"analyze: no valid measurement for {', '.join(missing)}", file=sys.stderr)
