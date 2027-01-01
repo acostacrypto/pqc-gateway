@@ -2,10 +2,10 @@
 #
 # Run from the REPOSITORY ROOT:
 #   docker compose -f docker/docker-compose.yml up --build
-#   docker compose -f docker/docker-compose.yml exec gateway openssl list -providers
+#   docker compose -f docker/docker-compose.yml exec tls-lab openssl list -providers
 #   docker compose -f docker/docker-compose.yml down
 #
-# The client uses the gateway build output as its base; no image needs to be
+# The client uses the tls-lab build output as its base; no image needs to be
 # built manually. `depends_on` controls container startup, not image builds.
 
 name: pqc-gateway
@@ -20,7 +20,7 @@ x-hardening: &hardening
   pids_limit: 128
 
 services:
-  gateway:
+  tls-lab:
     <<: *hardening
     build:
       context: ..
@@ -55,20 +55,20 @@ services:
 
   # The gateway of ADR-0005: TLS termination with one profile, then HTTP to
   # the backend. No port is published on the host.
-  proxy:
+  gateway:
     <<: *hardening
     build:
       context: ..
-      dockerfile_inline: FROM gateway-base
+      dockerfile_inline: FROM lab-base
       additional_contexts:
-        gateway-base: service:gateway
+        lab-base: service:tls-lab
     image: pqc-gateway-proxy:local
     command: ["sh", "/usr/local/bin/start-proxy"]
     environment:
       PQC_PROFILE: ${PQC_PROFILE:-strict-standard}
     init: true
     volumes:
-      - proxy-ca:/run/pqc-trust
+      - gateway-ca:/run/pqc-trust
     tmpfs:
       - /run/pqc-server:mode=0700,uid=10001,gid=10001
     networks:
@@ -110,17 +110,17 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.client
       args:
-        BASE_IMAGE: gateway-base
+        BASE_IMAGE: lab-base
         PQC_REVISION: ${PQC_REVISION:-unknown}
       additional_contexts:
-        gateway-base: service:gateway
+        lab-base: service:tls-lab
     image: pqc-gateway-client:local
     depends_on:
-      gateway:
+      tls-lab:
         condition: service_healthy
     volumes:
       - lab-ca:/run/pqc-trust:ro
-      - proxy-ca:/run/pqc-proxy-trust:ro
+      - gateway-ca:/run/pqc-gateway-trust:ro
       # The output of bench. A volume, so that `docker compose cp` can read it.
       - bench-results:/app/benchmarks/results
     tmpfs:
@@ -134,11 +134,11 @@ services:
 
 volumes:
   lab-ca:
-  proxy-ca:
+  gateway-ca:
   bench-results:
 
-# The client, the lab server and the proxy share pqc-net. The backend is only on
-# an internal network, so only the proxy can reach it.
+# The client, the lab server and the gateway share pqc-net. The backend is only on
+# an internal network, so only the gateway can reach it.
 networks:
   pqc-net:
     driver: bridge

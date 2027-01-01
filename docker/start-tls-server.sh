@@ -12,7 +12,7 @@ hybrid=$hybrid:x448_mlkem768:x448_bikel3:x448_hqc3
 hybrid=$hybrid:p384_mlkem768:p384_bikel3:p384_hqc3
 hybrid=$hybrid:p521_mlkem1024:p521_bikel5:p521_hqc5
 
-sh /usr/local/bin/make-certs "$private" "$trust" gateway
+sh /usr/local/bin/make-certs "$private" "$trust" tls-lab
 cd "$private"
 
 serve() {

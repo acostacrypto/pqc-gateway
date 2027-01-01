@@ -237,7 +237,7 @@ RUN --mount=type=bind,source=docker/check-runtime-provider.sh,target=/tmp/check-
 # that new volumes mounted on them are writable by the servers.
 RUN groupadd --gid 10001 pqc \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin pqc \
-    && install -d -o pqc -g pqc /run/pqc-trust /run/pqc-proxy-trust
+    && install -d -o pqc -g pqc /run/pqc-trust /run/pqc-gateway-trust
 USER 10001:10001
 
 # The Git revision this image was built from. Last, so that it does not

@@ -8,7 +8,7 @@ The gateway image builds it with CMake against its own OpenSSL, never the
 host's. In the running lab:
 
 ```bash
-docker compose -f docker/docker-compose.yml exec client tlsbench client --host gateway --port 4435 --server-name gateway --cafile /run/pqc-trust/ca.crt --group X25519MLKEM768
+docker compose -f docker/docker-compose.yml exec client tlsbench client --host tls-lab --port 4435 --server-name tls-lab --cafile /run/pqc-trust/ca.crt --group X25519MLKEM768
 ```
 
 The client prints one JSON object and exits with 0 on success, 1 on a failed

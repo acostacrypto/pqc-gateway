@@ -42,7 +42,7 @@ elif args[0] == "ps":
 elif args[0] == "inspect":
     built = json.loads(log.with_name("built").read_text())
     service = args[-1].removeprefix("container-")
-    pinned = {"gateway": "PQC_SERVER_CPUS", "client": "PQC_CLIENT_CPUS"}[service]
+    pinned = {"tls-lab": "PQC_SERVER_CPUS", "client": "PQC_CLIENT_CPUS"}[service]
     revision = os.environ.get("RUNNING") or built["PQC_REVISION"]
     cpus = os.environ.get("CPUSET", built.get(pinned, ""))
     print(f"sha256:{args[-1]}|{revision}|{cpus}")
@@ -94,12 +94,12 @@ def test_the_lab_is_built_from_the_commit_that_is_recorded(host: Path) -> None:
     status, info = _run(host, "--reps", "5")
     assert status == 0
     up, env = _ups(host)[0]
-    assert {"--build", "--wait", "gateway", "client"} <= set(up)
+    assert {"--build", "--wait", "tls-lab", "client"} <= set(up)
     assert env["PQC_REVISION"] == REVISION
     assert (info["git_revision"], info["image_revision"]) == (REVISION, REVISION)
     assert info["git_uncommitted_changes"] is False
     assert info["image_ids"] == {
-        "pqc-gateway:base": "sha256:container-gateway",
+        "pqc-gateway:base": "sha256:container-tls-lab",
         "pqc-gateway-client:local": "sha256:container-client",
     }
     assert info["server_tlsbench_sha256"] == "f00d"
@@ -150,12 +150,12 @@ def test_a_failed_bench_fails_the_run_but_its_data_is_copied(
 def test_the_run_is_quiet_and_the_lab_is_restored_after_it(
     host: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SERVICES", "backend\nclient\ngateway\nproxy")
+    monkeypatch.setenv("SERVICES", "backend\nclient\ntls-lab\ngateway")
     # A value left in the shell must not stay on the restored containers.
     monkeypatch.setenv("PQC_SERVER_CPUS", "7")
     status, info = _run(host, "--note", "power plan: high performance")
     assert status == 0
-    assert info["stopped_services"] == ["proxy", "backend"]
+    assert info["stopped_services"] == ["gateway", "backend"]
     assert info["healthcheck_interval"] == "1h"
     assert info["other_running_containers"] == 1
     assert info["note"] == "power plan: high performance"
@@ -188,7 +188,7 @@ def test_containers_that_are_not_pinned_as_asked_stop_the_run(
     host: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CPUSET", "")
-    monkeypatch.setenv("SERVICES", "proxy")
+    monkeypatch.setenv("SERVICES", "gateway")
     assert _run(host, "--server-cpus", "0") == (2, None)
     # The lab is put back even so.
     assert [args[0] for args, _ in _calls(host)][-2:] == ["up", "start"]
@@ -198,7 +198,7 @@ def test_results_that_cannot_be_copied_stay_in_their_volume(
     host: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("CP_STATUS", "1")
-    monkeypatch.setenv("SERVICES", "proxy")
+    monkeypatch.setenv("SERVICES", "gateway")
     assert _run(host)[0] == 1
     # The volume keeps them, so the lab is restored as usual.
     assert [args[0] for args, _ in _calls(host)][-2:] == ["up", "start"]

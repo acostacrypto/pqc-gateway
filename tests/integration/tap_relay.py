@@ -33,13 +33,13 @@ def main(group: str, delay: float) -> None:
     listener.settimeout(10)
     client = subprocess.Popen(
         ["tlsbench", "client", "--host", "127.0.0.1",
-         "--port", str(listener.getsockname()[1]), "--server-name", "gateway",
+         "--port", str(listener.getsockname()[1]), "--server-name", "tls-lab",
          "--cafile", "/run/pqc-trust/ca.crt", "--group", group],
         stdout=subprocess.PIPE,
         text=True,
     )
     downstream, _ = listener.accept()
-    upstream = socket.create_connection(("gateway", 4435), timeout=10)
+    upstream = socket.create_connection(("tls-lab", 4435), timeout=10)
     from_client = b""
     from_server = 0
     counts = None

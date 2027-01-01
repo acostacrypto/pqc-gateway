@@ -3,7 +3,7 @@
 #  TEST CLIENT image (Python + OpenSSL 3/liboqs/oqs-provider)
 #
 #  Inherits the PQC base image built by docker/Dockerfile.gateway, so client
-#  and gateway share the EXACT same compiled stack (controlled experimental
+#  and servers share the EXACT same compiled stack (controlled experimental
 #  variable: same OpenSSL, same libraries).
 #
 #  Compose supplies the gateway build output as BASE_IMAGE, so no prebuild

@@ -40,9 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--profile", help="Policy profile to connect to and check (docker/tls-profiles.conf)."
     )
-    verify.add_argument("--host", default="gateway")
+    verify.add_argument("--host", default="tls-lab")
     verify.add_argument("--port", type=int, help="Default: the profile's port, or 4433.")
-    verify.add_argument("--server-name", default="gateway")
+    verify.add_argument("--server-name", default="tls-lab")
     verify.add_argument("--cafile", default="/run/pqc-trust/ca.crt")
 
     request = subparsers.add_parser(
@@ -54,12 +54,12 @@ def build_parser() -> argparse.ArgumentParser:
     sent.add_argument("--offer", type=_group_list, help="Groups to offer, as A:B.")
     request.add_argument(
         "--profile",
-        help="The profile the proxy runs (PQC_PROFILE); its policy is checked too.",
+        help="The profile the gateway runs (PQC_PROFILE); its policy is checked too.",
     )
-    request.add_argument("--host", default="proxy")
+    request.add_argument("--host", default="gateway")
     request.add_argument("--port", type=int, default=8443)
-    request.add_argument("--server-name", default="proxy")
-    request.add_argument("--cafile", default="/run/pqc-proxy-trust/ca.crt")
+    request.add_argument("--server-name", default="gateway")
+    request.add_argument("--cafile", default="/run/pqc-gateway-trust/ca.crt")
 
     bench = subparsers.add_parser(
         "bench",
@@ -69,9 +69,9 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--warmups", type=int, default=5, help="Warm-up attempts per group.")
     bench.add_argument("--seed", type=int, help="Run-order seed; drawn and recorded if omitted.")
     bench.add_argument("--out", default="benchmarks/results", help="Output directory.")
-    bench.add_argument("--host", default="gateway")
+    bench.add_argument("--host", default="tls-lab")
     bench.add_argument("--port", type=int, default=4435)
-    bench.add_argument("--server-name", default="gateway")
+    bench.add_argument("--server-name", default="tls-lab")
     bench.add_argument("--cafile", default="/run/pqc-trust/ca.crt")
     bench.add_argument(
         "--host-info", default="{}", help="JSON object about the host, copied into the metadata."

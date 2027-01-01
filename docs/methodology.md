@@ -130,8 +130,11 @@ valid measurement, and so does the analysis.
 
 The healthchecks make handshakes only until the services are ready. Afterwards
 they start a process every 5 s to check that the ports listen, so for the
-measurement the script stops the proxy and its backend and stretches the
+measurement the script stops the gateway and its backend and stretches the
 server's check to once an hour. It then restores the lab.
+
+Runs made before 2027-01-01 name the lab server `gateway`; it is now `tls-lab`
+([ADR-0005](adr/ADR-0005-gateway.md#service-names)).
 
 ### Conditions of the machine
 

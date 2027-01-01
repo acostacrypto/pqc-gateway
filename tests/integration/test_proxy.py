@@ -69,9 +69,9 @@ def test_a_strict_profile_keeps_a_classical_client_out(stack: None) -> None:
 def test_a_group_header_from_the_client_is_replaced(stack: None) -> None:
     sent = _compose(
         "exec", "-T", "client", "sh", "-c",
-        "printf 'GET / HTTP/1.1\\r\\nHost: proxy\\r\\nX-TLS-Group: forged\\r\\n"
+        "printf 'GET / HTTP/1.1\\r\\nHost: gateway\\r\\nX-TLS-Group: forged\\r\\n"
         "Connection: close\\r\\n\\r\\n' | openssl s_client -quiet -ign_eof "
-        "-connect proxy:8443 -servername proxy -CAfile /run/pqc-proxy-trust/ca.crt "
+        "-connect gateway:8443 -servername gateway -CAfile /run/pqc-gateway-trust/ca.crt "
         "-verify_return_error -groups X25519MLKEM768",
     )
     assert '"tls_group": "X25519MLKEM768"' in sent.stdout, sent.stderr
@@ -98,20 +98,20 @@ def test_the_client_cannot_reach_the_backend(stack: None) -> None:
     assert _connect("client", address) not in ("open", "")
 
 
-def test_private_keys_stay_in_the_proxy(stack: None) -> None:
-    private = _compose("exec", "-T", "proxy", "ls", "-A", "/run/pqc-server")
+def test_private_keys_stay_in_the_gateway(stack: None) -> None:
+    private = _compose("exec", "-T", "gateway", "ls", "-A", "/run/pqc-server")
     assert "server.key" in private.stdout.split(), private.stderr
     assert "ca.key" not in private.stdout.split()
 
-    trust = _compose("exec", "-T", "client", "ls", "-A", "/run/pqc-proxy-trust")
+    trust = _compose("exec", "-T", "client", "ls", "-A", "/run/pqc-gateway-trust")
     assert trust.stdout.split() == ["ca.crt"], trust.stderr
-    write = _compose("exec", "-T", "client", "touch", "/run/pqc-proxy-trust/ca.crt")
+    write = _compose("exec", "-T", "client", "touch", "/run/pqc-gateway-trust/ca.crt")
     assert write.returncode != 0
     assert "Read-only file system" in write.stderr
 
 
 def _eventually(seconds: int = 30) -> subprocess.CompletedProcess[str]:
-    """Send requests until one succeeds: the proxy asks for the address every 5 s."""
+    """Send requests until one succeeds: the gateway asks for the address every 5 s."""
     deadline = time.monotonic() + seconds
     result = _request()
     while result.returncode != 0 and time.monotonic() < deadline:
@@ -124,7 +124,7 @@ def _backend_address() -> str:
     return _compose("exec", "-T", "backend", "hostname", "-i").stdout.strip()
 
 
-def test_the_proxy_answers_502_without_its_backend(stack: None) -> None:
+def test_the_gateway_answers_502_without_its_backend(stack: None) -> None:
     assert _compose("stop", "backend").returncode == 0
     try:
         result = _request()
@@ -135,8 +135,8 @@ def test_the_proxy_answers_502_without_its_backend(stack: None) -> None:
     assert _eventually().returncode == 0
 
 
-def test_the_proxy_finds_a_backend_that_came_back_elsewhere(stack: None) -> None:
-    proxy = _compose("ps", "-q", "proxy").stdout.strip()
+def test_the_gateway_finds_a_backend_that_came_back_elsewhere(stack: None) -> None:
+    before_id = _compose("ps", "-q", "gateway").stdout.strip()
     before = _backend_address()
     assert _compose("stop", "backend").returncode == 0
     # Takes the address that the backend just left.
@@ -152,7 +152,7 @@ def test_the_proxy_finds_a_backend_that_came_back_elsewhere(stack: None) -> None
     finally:
         subprocess.run(["docker", "rm", "-f", holder], capture_output=True, timeout=60)
     assert answer["tls_group"] == "X25519MLKEM768"
-    assert _compose("ps", "-q", "proxy").stdout.strip() == proxy  # It was not restarted.
+    assert _compose("ps", "-q", "gateway").stdout.strip() == before_id  # It was not restarted.
 
 
 def test_the_compatible_profile_records_a_classical_client(stack: None) -> None:
@@ -172,8 +172,8 @@ def test_the_compatible_profile_records_a_classical_client(stack: None) -> None:
     # strict-standard would refuse it anyway, for lack of a common group.
     old = _compose(
         "exec", "-T", "client", "sh", "-c",
-        "openssl s_client -connect proxy:8443 -servername proxy -tls1_2 -groups x25519 "
-        "-CAfile /run/pqc-proxy-trust/ca.crt -verify_return_error </dev/null",
+        "openssl s_client -connect gateway:8443 -servername gateway -tls1_2 -groups x25519 "
+        "-CAfile /run/pqc-gateway-trust/ca.crt -verify_return_error </dev/null",
         profile="compatible",
     )
     assert old.returncode != 0
@@ -181,7 +181,7 @@ def test_the_compatible_profile_records_a_classical_client(stack: None) -> None:
 
 
 @pytest.mark.parametrize("profile", ["strict-all", "strict-code"])
-def test_the_proxy_applies_the_experimental_profiles(stack: None, profile: str) -> None:
+def test_the_gateway_applies_the_experimental_profiles(stack: None, profile: str) -> None:
     _start(profile)
     for group in PROFILES[profile].groups:
         answer = _answer(_request("--profile", profile, "--group", group))
@@ -191,7 +191,7 @@ def test_the_proxy_applies_the_experimental_profiles(stack: None, profile: str) 
     assert "alert handshake failure" in refused.stderr
 
 
-@pytest.mark.parametrize("service", ["gateway", "proxy", "backend", "client"])
+@pytest.mark.parametrize("service", ["tls-lab", "gateway", "backend", "client"])
 def test_every_container_is_hardened(stack: None, service: str) -> None:
     container = _compose("ps", "-q", service).stdout.strip()
     found = subprocess.run(
