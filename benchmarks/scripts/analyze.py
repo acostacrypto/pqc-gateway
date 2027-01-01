@@ -197,6 +197,30 @@ def number(value: float | None, decimals: int, signed: bool = False) -> str:
     return f"{value:{'+' if signed else ''}.{decimals}f}"
 
 
+def conditions(host: dict) -> list[str]:
+    """Limits from the state of the machine. Runs before protocol 3 recorded none."""
+    if "pinned_cpus" not in host:
+        return []
+    notes = []
+    pinned, power = host["pinned_cpus"], host.get("power") or {}
+    if not (pinned.get("server") and pinned.get("client")):
+        notes.append("Server and client were not both pinned to CPUs.")
+    governors = sorted({cpu.get("governor") or "" for cpu in power.get("cpus", {}).values()})
+    if not any(governors):
+        notes.append("The CPU governor and power state could not be read from this host.")
+    elif governors != ["performance"]:
+        notes.append(f"CPU governor: {', '.join(filter(None, governors))}.")
+    if power.get("on_ac_power") is False:
+        notes.append("**The machine ran on battery.**")
+    if host.get("other_running_containers"):
+        notes.append(
+            f"{host['other_running_containers']} other containers were running on the machine."
+        )
+    if host.get("note"):
+        notes.append(f"Noted by whoever ran it: {host['note']}")
+    return notes
+
+
 def limits(summary: list[dict], metadata: dict) -> list[str]:
     """What restricts the reading of this run, from its metadata and data."""
     host = metadata.get("host", {})
@@ -206,10 +230,14 @@ def limits(summary: list[dict], metadata: dict) -> list[str]:
     else:
         if not metadata.get("completed"):
             notes.append("**The run did not complete.**")
-        if metadata.get("reps_per_condition", 0) < 100 or metadata.get(
+        # Protocol version 3 raised the sample of a reference run.
+        reps = 1000 if str(metadata.get("protocol_version", "1")) >= "3" else 100
+        if metadata.get("reps_per_condition", 0) < reps or metadata.get(
             "warmups_per_condition", 0
         ) < 5:
-            notes.append("**Pilot:** fewer than 100 measured or 5 warm-up attempts per group.")
+            notes.append(
+                f"**Pilot:** fewer than {reps} measured or 5 warm-up attempts per group."
+            )
         if not host.get("git_revision"):
             notes.append("No Git revision recorded: the code behind this run is unknown.")
         elif host.get("git_uncommitted_changes"):
@@ -219,6 +247,7 @@ def limits(summary: list[dict], metadata: dict) -> list[str]:
                 "The Git revision is that of the checkout. This run did not check that the "
                 "images were built from it."
             )
+        notes += conditions(host)
         load = metadata.get("load_average_start")
         if load:
             notes.append(
@@ -285,6 +314,14 @@ def report(run: str, summary: list[dict], metadata: dict) -> str:
         ("Platform", environment.get("platform")),
         ("Docker", host.get("docker_version")),
         ("Order seed", metadata.get("seed")),
+        *(
+            [(
+                "Pinned CPUs",
+                f"server {host['pinned_cpus']['server'] or 'no'}, "
+                f"client {host['pinned_cpus']['client'] or 'no'}",
+            )]
+            if "pinned_cpus" in host else []
+        ),
     ):
         lines.append(f"- {label}: {value if value is not None else 'not recorded'}")
     lines += ["", "![Medians by group](chart.svg)", "", "## Main results", ""]

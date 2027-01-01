@@ -137,7 +137,7 @@ def test_bench_uses_the_measurement_server(monkeypatch) -> None:
     assert cli.main(["bench"]) == 7
     [args] = calls
     assert (args.host, args.port, args.server_name) == ("gateway", 4435, "gateway")
-    assert (args.reps, args.warmups, args.seed) == (100, 5, None)
+    assert (args.reps, args.warmups, args.seed) == (1000, 5, None)
 
 
 @pytest.mark.parametrize(

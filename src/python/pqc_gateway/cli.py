@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
         "bench",
         help="Measures every group in interleaved blocks and writes CSV and metadata.",
     )
-    bench.add_argument("--reps", type=int, default=100, help="Measured attempts per group.")
+    bench.add_argument("--reps", type=int, default=1000, help="Measured attempts per group.")
     bench.add_argument("--warmups", type=int, default=5, help="Warm-up attempts per group.")
     bench.add_argument("--seed", type=int, help="Run-order seed; drawn and recorded if omitted.")
     bench.add_argument("--out", default="benchmarks/results", help="Output directory.")

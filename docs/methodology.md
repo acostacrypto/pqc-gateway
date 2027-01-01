@@ -99,9 +99,10 @@ primary metrics.
    repetitions and criteria for invalid measurements before the reference
    run. Start with five warm-up attempts per condition. Retain and flag
    them in the raw data, and exclude them from the summary.
-2. Run 100 measured attempts per condition: 1,600 measured handshakes and 80
-   warm-ups per run. Each block holds one attempt of each of the 16 conditions,
-   in an order drawn from a recorded seed.
+2. Run 1,000 measured attempts per condition: 16,000 measured handshakes and 80
+   warm-ups per run, a few minutes. Each block holds one attempt of each of the
+   16 conditions, in an order drawn from a recorded seed. One long run does not
+   replace repeating it: make a reference run on at least three different days.
 3. Keep failed attempts in the denominator. Report measured metrics for
    valid successful attempts and document any technical exclusion separately.
    Preserve slow or large observations that were validly measured.
@@ -128,8 +129,30 @@ The two runs of 2026-12-29 are older than this check.
 valid measurement, and so does the analysis.
 
 The healthchecks make handshakes only until the services are ready. Afterwards
-they still start a process every 5 s to check that the ports listen; the effect
-of that on a run has not been measured.
+they start a process every 5 s to check that the ports listen, so for the
+measurement the script stops the proxy and its backend and stretches the
+server's check to once an hour. It then restores the lab.
+
+### Conditions of the machine
+
+Core placement and power saving change the timings. Before a reference run:
+
+- use AC power and a performance power plan, and close other work and
+  containers;
+- pin the server and the client to two different cores of the same kind, with
+  `--server-cpus` and `--client-cpus`. On a CPU with performance and efficiency
+  cores, take two performance cores and not two threads of one:
+  `lscpu --extended` lists the core and the maximum frequency of each CPU;
+- prefer Linux on the hardware. In a virtual machine, WSL2 included, a virtual
+  CPU need not stay on one physical core, and the governor cannot be read.
+
+```bash
+python benchmarks/scripts/run_benchmark.py --server-cpus 0 --client-cpus 2
+```
+
+The metadata records the pinned CPUs, and the governor, power source, turbo and
+core data that the host exposes, the other running containers, and any `--note`,
+for example the Windows power plan. The report states what was not controlled.
 
 Then summarise the newest run, or the CSV given as argument:
 
@@ -162,7 +185,8 @@ time.
 
 Protocol version 2 added the paired estimate and these variability figures. It
 changes the analysis, not the measurement, and was applied to the runs of
-2026-12-29, made with version 1.
+2026-12-29, made with version 1. Version 3 raised the measured attempts from 100
+to 1,000 and added the conditions of the machine; those runs predate it.
 
 Save a tidy CSV with one row per attempt and a metadata file for each run.
 

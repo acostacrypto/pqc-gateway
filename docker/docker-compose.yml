@@ -23,6 +23,8 @@ services:
     # reachable only on the lab network; no port is published on the host.
     command: ["sh", "/usr/local/bin/start-tls-server"]
     init: true
+    # Empty means any CPU. run_benchmark.py pins the server and client with these.
+    cpuset: ${PQC_SERVER_CPUS:-}
     volumes:
       # Public trust material only: the CA certificate.
       - lab-ca:/run/pqc-trust
@@ -33,10 +35,13 @@ services:
       - pqc-net
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/check-tls-health"]
-      interval: 5s
+      # run_benchmark.py stretches the interval so that checks do not run during
+      # a measurement; start_interval (Docker Engine 25+) keeps the start quick.
+      interval: ${PQC_HEALTH_INTERVAL:-5s}
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 60s
+      start_interval: 2s
 
   # The gateway of ADR-0005: TLS termination with one profile, then HTTP to
   # the backend. No port is published on the host.
@@ -106,6 +111,7 @@ services:
     # Check the lab connection with:
     #   docker compose exec client python3 -m pqc_gateway.cli check
     command: ["sleep", "infinity"]
+    cpuset: ${PQC_CLIENT_CPUS:-}
     networks:
       - pqc-net
 
