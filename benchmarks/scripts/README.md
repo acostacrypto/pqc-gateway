@@ -6,6 +6,7 @@ the results to `benchmarks/results/`. It adds the Git revision, image IDs and
 Docker version to the metadata. See the
 [experimental methodology](../../docs/methodology.md).
 
-`analyze.py` summarises one run CSV: medians, IQR, success counts, differences
-from each family's classical group, limits of validity and an SVG chart. It
-needs only Python.
+`analyze.py` summarises one run CSV: medians, IQR, success counts, the
+[paired differences](../../docs/methodology.md#analysis) from each family's
+classical group, variability, limits of validity and an SVG chart. With
+`--compare OTHER.csv` it also compares two runs. It needs only Python.

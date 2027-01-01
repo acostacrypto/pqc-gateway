@@ -24,7 +24,7 @@ from pathlib import Path
 from pqc_gateway import __version__
 from pqc_gateway.check import GROUPS
 
-PROTOCOL_VERSION = "1"
+PROTOCOL_VERSION = "2"
 # GROUPS lists each family's classical group followed by its three hybrids.
 FAMILIES = {group: ("X25519", "X448", "P-384", "P-521")[i // 4] for i, group in enumerate(GROUPS)}
 # Longer than tlsbench's own 10 s socket timeouts.

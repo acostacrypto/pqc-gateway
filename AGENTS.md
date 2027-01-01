@@ -48,7 +48,7 @@ EdTech material in a later session, using the lab and its measured results.
 - The benchmark must capture client-side elapsed TLS handshake time, TLS bytes
   by direction, client and server CPU time, and connection outcomes, using a C
   utility on `libssl` in `src/cpp/`. Report median and IQR. Compare each hybrid
-  with the classical group of its family. Run five warm-ups and 100 measured
+  with the classical group of its family, block by block. Run five warm-ups and 100 measured
   attempts per condition in interleaved blocks. Retain failures and publish raw
   CSV, environment metadata and reproducible analysis. See
   `docs/methodology.md` for metric boundaries and the output schema.
