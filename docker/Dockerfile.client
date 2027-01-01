@@ -52,4 +52,8 @@ RUN openssl version \
 RUN install -d -o pqc -g pqc /app/benchmarks/results
 USER 10001:10001
 
+# This image has code of its own: do not inherit the label of its base.
+ARG PQC_REVISION=unknown
+LABEL org.opencontainers.image.revision=${PQC_REVISION}
+
 CMD ["python3", "-m", "pqc_gateway.cli", "--help"]

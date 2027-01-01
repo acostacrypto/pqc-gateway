@@ -15,6 +15,9 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.gateway
+      args:
+        # Set by run_benchmark.py; see docs/methodology.md.
+        PQC_REVISION: ${PQC_REVISION:-unknown}
     image: pqc-gateway:base
     # TLS 1.3 lab server with demo certificates generated at start-up. It is
     # reachable only on the lab network; no port is published on the host.
@@ -90,6 +93,7 @@ services:
       dockerfile: docker/Dockerfile.client
       args:
         BASE_IMAGE: gateway-base
+        PQC_REVISION: ${PQC_REVISION:-unknown}
       additional_contexts:
         gateway-base: service:gateway
     image: pqc-gateway-client:local

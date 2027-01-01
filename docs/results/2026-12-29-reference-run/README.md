@@ -140,6 +140,8 @@ ff97f705a4d1fe03df9f836f6eefe2e74708c7a26de7cc04e04b5fd781340770  20261229T09283
 
 ## Limits of validity
 
+- The Git revisions of both runs are those of the checkout. The metadata does not
+  prove that the images were built from them; later runs check it.
 - Two runs on one machine on the same day. They show short-term stability, not
   that another day or machine gives the same figures.
 - A laptop under WSL2: virtualisation, frequency scaling, power settings and

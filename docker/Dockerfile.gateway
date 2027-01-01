@@ -240,4 +240,9 @@ RUN groupadd --gid 10001 pqc \
     && install -d -o pqc -g pqc /run/pqc-trust /run/pqc-proxy-trust
 USER 10001:10001
 
+# The Git revision this image was built from. Last, so that it does not
+# invalidate the build cache. run_benchmark.py sets it and checks it.
+ARG PQC_REVISION=unknown
+LABEL org.opencontainers.image.revision=${PQC_REVISION}
+
 CMD ["bash"]

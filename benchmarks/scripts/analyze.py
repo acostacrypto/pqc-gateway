@@ -139,6 +139,11 @@ def limits(summary: list[dict], metadata: dict) -> list[str]:
             notes.append("No Git revision recorded: the code behind this run is unknown.")
         elif host.get("git_uncommitted_changes"):
             notes.append("**The checkout had uncommitted changes.**")
+        if host.get("git_revision") and not host.get("image_revision"):
+            notes.append(
+                "The Git revision is that of the checkout. This run did not check that the "
+                "images were built from it."
+            )
         load = metadata.get("load_average_start")
         if load:
             notes.append(
@@ -295,6 +300,9 @@ def main(argv: list[str] | None = None) -> int:
     (out / "report.md").write_text(report(data.stem, summary, metadata), encoding="utf-8")
     (out / "chart.svg").write_text(chart(summary), encoding="utf-8")
     print(out)
+    if missing := [e["condition"] for e in summary if not e["handshake_ms_n"]]:
+        print(f"analyze: no valid measurement for {', '.join(missing)}", file=sys.stderr)
+        return 1
     return 0
 
 

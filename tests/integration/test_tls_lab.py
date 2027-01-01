@@ -1,8 +1,11 @@
 """Run the TLS lab in Docker. Opt in with PQC_LAB_TEST=1: it builds the images."""
 
+import csv
+import io
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -194,6 +197,24 @@ def test_bench_measures_every_group_with_one_client_process(lab: None) -> None:
     assert len(metadata["environment"]["liboqs_ref"]) == 40
     assert metadata["environment"]["tlsbench_sha256"]
 
+    data = _compose("exec", "-T", "client", "sh", "-c", "cat /tmp/bench-test/*.csv")
+    rows = list(csv.DictReader(io.StringIO(data.stdout)))
+    assert len(rows) == 4 * len(GROUPS)
+    for row in rows:
+        group = row["condition"]
+        assert row["group_offered"] == row["group_expected"] == group
+        assert row["group_negotiated"].lower() == group.lower()
+        assert row["provider"] == metadata["providers"][group]
+        sent, received = (
+            int(row[f"bytes_{way}"]) for way in ("client_to_server", "server_to_client")
+        )
+        # The server sends its certificate, so it always sends more.
+        assert int(row["bytes_total"]) == sent + received and sent < received
+        client, server, both = (
+            float(row[f"{name}_ms"]) for name in ("client_cpu", "server_cpu", "cpu_total")
+        )
+        assert client > 0 and server > 0 and both == pytest.approx(client + server, abs=1e-5)
+
 
 def test_client_receives_only_the_ca_certificate(lab: None) -> None:
     listing = _compose("exec", "-T", "client", "ls", "-A", "/run/pqc-trust", "/run")
@@ -201,3 +222,22 @@ def test_client_receives_only_the_ca_certificate(lab: None) -> None:
     assert "ca.crt" in listing.stdout
     assert "pqc-server" not in listing.stdout
     assert ".key" not in listing.stdout
+
+
+def test_run_benchmark_measures_the_images_it_built(lab: None, tmp_path: Path) -> None:
+    script = COMPOSE_FILE.parents[1] / "benchmarks" / "scripts" / "run_benchmark.py"
+    run = subprocess.run(
+        # Also accepts a checkout with changes, to be usable during development.
+        [sys.executable, str(script), "--allow-uncommitted", "--reps", "1", "--warmups", "0",
+         "--out", str(tmp_path)],
+        capture_output=True, text=True, timeout=1800, check=False,
+        env=os.environ | {"COMPOSE_PROJECT_NAME": COMPOSE[3]},
+    )
+    assert run.returncode == 0, run.stderr
+    [data], [meta] = tmp_path.glob("*.csv"), tmp_path.glob("*.meta.json")
+    assert len(data.read_text(encoding="utf-8").splitlines()) == 1 + len(GROUPS)
+    metadata = json.loads(meta.read_text(encoding="utf-8"))
+    host = metadata["host"]
+    assert host["image_revision"].startswith(host["git_revision"])
+    assert all(image.startswith("sha256:") for image in host["image_ids"].values())
+    assert host["server_tlsbench_sha256"] == metadata["environment"]["tlsbench_sha256"]
