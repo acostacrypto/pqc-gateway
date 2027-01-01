@@ -74,6 +74,18 @@ This build leaves it undefined, as `oqsconfig.h` in the image shows, and the
 project uses `liboqs` only for key exchange. Grype matches by version, so it
 keeps reporting the finding. It does not block, and no exception is recorded.
 
+**CVE-2026-120664, OpenSSL 3.5.10 (High in Grype): excepted until 2027-01-31**
+(assessed 2027-01-01). Verifying a certificate chain whose leaf has an invalid
+RFC 3779 address extension can take a disproportionate amount of work, a denial
+of service. OpenSSL 3.5.11 has the fix and is not released yet.
+
+The vulnerable code is in this image: OpenSSL builds RFC 3779 support by default.
+It is not reachable in the intended use, because the servers ask for no client
+certificate and the client connects only to the lab's servers, whose generated
+certificates do not have the extension. Pointing the client at another server
+would change that. The exception covers only OpenSSL 3.5.10, so it stops applying
+with the upgrade, which changes the measured stack.
+
 Upgrading to `liboqs` 0.17.0 is pending as a separate change: it has to be
 tested with `oqs-provider` and the BIKE L1 patch, and it changes the measured
 stack, so it needs a new reference run.
