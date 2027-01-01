@@ -3,19 +3,21 @@ message: >-
   If you use this software, its data or its methodology, please cite it
   as shown below.
 type: software
-title: "PQC-Gateway: hybrid classical post-quantum TLS 1.3 gateway with benchmarking and DevSecOps"
+title: "PQC-Gateway: a lab for the cost of hybrid post-quantum key establishment in TLS 1.3"
 version: 0.1.0
 license: MIT
 repository-code: "https://github.com/acostacrypto/pqc-gateway"
 abstract: >-
-  Repository for a local experimental study of the cost of TLS 1.3 hybrid
-  key establishment (X25519 + ML-KEM-768) relative to classical X25519.
-  The initial scaffold includes an OpenSSL/OQS build, a Python CLI
-  skeleton, and an experimental protocol for handshake measurements.
+  A local experimental lab that measures what hybrid post-quantum key
+  establishment costs in TLS 1.3. It compares 4 classical groups with 12 hybrids
+  using ML-KEM, BIKE or HQC, in handshake time, CPU time of both endpoints and
+  TLS bytes, and includes a minimal TLS-terminating gateway.
 keywords:
   - "post-quantum cryptography"
   - "TLS 1.3"
   - "ML-KEM"
+  - "BIKE"
+  - "HQC"
   - "hybrid key exchange"
   - "DevSecOps"
   - "reproducibility"

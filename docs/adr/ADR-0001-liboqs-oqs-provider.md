@@ -58,15 +58,21 @@ build-time *smoke test*.
   must be re-verified on every upgrade.
 - Variable side-channel coverage per algorithm (an `liboqs` limitation).
 
-## Pending verifications (before depending on the stack)
+## Verifications
 
-- [ ] License of the [pinned `liboqs` release](../architecture.md#oqs-source-pins)
-      (MIT assumed — **confirm** in the repository).
-- [ ] Exact license of `oqs-provider` (permissive — **confirm**).
-- [ ] Current NIST standardisation status of ML-KEM (FIPS 203) and ML-DSA
-      (FIPS 204) when the project runs.
-- [ ] Stable name of the hybrid group (`X25519MLKEM768`) in the pinned
-      `oqs-provider` version.
+Listed as pending when this was decided, and checked on 2027-01-01:
+
+- `liboqs` 0.16.0 is under the
+  [MIT license](https://github.com/open-quantum-safe/liboqs/blob/0.16.0/LICENSE.txt);
+  some third-party code it includes has its own licenses.
+- `oqs-provider` 0.12.0 is under the
+  [MIT license](https://github.com/open-quantum-safe/oqs-provider/blob/0.12.0/LICENSE.txt).
+- NIST published ML-KEM as [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)
+  and ML-DSA as [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) on
+  2024-08-13.
+- The hybrid group is named `X25519MLKEM768`, and comes from OpenSSL's
+  `default` provider, not from `oqs-provider`
+  ([ADR-0002](ADR-0002-tls-lab-stack-and-trust.md)). The lab tests negotiate it.
 
 ## References
 

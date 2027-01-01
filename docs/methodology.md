@@ -127,8 +127,9 @@ The two runs of 2026-12-29 are older than this check.
 `bench` keeps failed attempts as data. It exits with an error if some group has no
 valid measurement, and so does the analysis.
 
-The gateway healthcheck makes handshakes only until the lab is ready, so it does
-not add CPU load to a run.
+The healthchecks make handshakes only until the services are ready. Afterwards
+they still start a process every 5 s to check that the ports listen; the effect
+of that on a run has not been measured.
 
 Then summarise the newest run, or the CSV given as argument:
 
