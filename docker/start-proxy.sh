@@ -32,6 +32,13 @@ http {
     server_tokens off;
     log_format tls '\$remote_addr "\$request" \$status profile=$profile group=\$ssl_curve';
     access_log /dev/stdout tls;
+    # Ask Docker's DNS again, so that a backend that comes back with another
+    # address is found (ADR-0005).
+    resolver 127.0.0.11 valid=5s;
+    upstream synthetic {
+        zone synthetic 64k;
+        server backend:8080 resolve;
+    }
     server {
         listen 8443 ssl;
         server_name proxy;
@@ -43,7 +50,7 @@ http {
         ssl_session_tickets off;
         ssl_session_cache off;
         location / {
-            proxy_pass http://backend:8080;
+            proxy_pass http://synthetic;
             proxy_connect_timeout 2s;
             # Set here, so a client cannot supply its own.
             proxy_set_header X-TLS-Group \$ssl_curve;

@@ -194,15 +194,17 @@ def test_containers_that_are_not_pinned_as_asked_stop_the_run(
     assert [args[0] for args, _ in _calls(host)][-2:] == ["up", "start"]
 
 
-def test_results_that_cannot_be_copied_are_left_in_the_container(
+def test_results_that_cannot_be_copied_stay_in_their_volume(
     host: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("CP_STATUS", "1")
     monkeypatch.setenv("SERVICES", "proxy")
     assert _run(host)[0] == 1
-    assert len(_ups(host)) == 1  # Recreating the client would delete them.
-    assert [args for args, _ in _calls(host)][-1] == ["start", "proxy"]
-    assert "still in client:" in capsys.readouterr().err
+    # The volume keeps them, so the lab is restored as usual.
+    assert [args[0] for args, _ in _calls(host)][-2:] == ["up", "start"]
+    error = capsys.readouterr().err
+    assert "still in client:/app/benchmarks/results/" in error
+    assert "down --volumes" in error
 
 
 @pytest.mark.parametrize("cpus", ["", "a", "1,", "-2", "1 2"])
