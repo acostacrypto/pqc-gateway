@@ -150,9 +150,14 @@ run `PQC_LAB_TEST=1 pytest tests/integration`.
 | [`.github/workflows/`](.github/workflows/) | CI and security checks, and a disabled release workflow. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment. |
-| [`docs/results/`](docs/results/) | Analysis of published runs. |
+| [`docs/results/`](docs/results/) | Published runs, their analyses and the licence of the data. |
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR workflow,
 [`SECURITY.md`](SECURITY.md) for the reporting policy and
-[`CITATION.cff`](CITATION.cff) for citation metadata. The repository is
-licensed under [MIT](LICENSE); third-party components retain their licenses.
+[`CITATION.cff`](CITATION.cff) for citation metadata.
+
+## Licences
+
+- Code: [MIT](LICENSE). Third-party components retain their licences.
+- Benchmark data, published runs and their analyses:
+  [CC BY 4.0](LICENSE-DATA). See [how to credit it](docs/results/README.md#licence-of-the-data).
