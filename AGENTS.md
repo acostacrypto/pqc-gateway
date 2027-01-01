@@ -30,8 +30,9 @@ EdTech material in a later session, using the lab and its measured results.
   `analyze.py` summarises a run. `tests/unit/` needs no
   Docker; `tests/integration/test_tls_lab.py` builds and runs the lab when
   `PQC_LAB_TEST=1`. `notebooks/` is a placeholder.
-- `.github/workflows/` contains CI, security and release workflows. The release
-  workflow exists as code; it is not evidence of a verified published image.
+- `.github/workflows/` contains CI and security workflows, and a disabled release
+  workflow that has never published an image. Actions are pinned by commit and
+  the scanners by digest in `.github/scanners/` (ADR-0006).
 
 ## Accepted direction
 

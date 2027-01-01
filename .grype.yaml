@@ -5,4 +5,12 @@
 #   # expires: 2027-01-31
 #   # Why this does not apply or cannot be fixed yet.
 #   - vulnerability: CVE-0000-00000
-ignore: []
+ignore:
+  # expires: 2027-01-31
+  # Denial of service while verifying a certificate with an invalid RFC 3779
+  # extension. No fixed 3.5 release exists yet. The lab's servers ask for no client
+  # certificate, and its client connects only to them. Remove with OpenSSL 3.5.11.
+  - vulnerability: CVE-2026-120664
+    package:
+      name: openssl
+      version: 3.5.10

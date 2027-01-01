@@ -49,3 +49,43 @@ def test_scan_exceptions_say_why_and_have_not_expired() -> None:
     dates = re.findall(r"^\s*# expires: (\d{4}-\d{2}-\d{2})$", grype, re.MULTILINE)
     assert len(dates) == ignored
     assert all(date.fromisoformat(day) >= date.today() for day in dates + expiries)
+
+
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+SCANNERS = ROOT / ".github" / "scanners" / "docker-compose.yml"
+
+
+def test_actions_are_pinned_to_a_commit_with_their_version() -> None:
+    uses = [
+        line.strip().removeprefix("- ")
+        for workflow in WORKFLOWS
+        for line in workflow.read_text(encoding="utf-8").splitlines()
+        if re.match(r"\s*(- )?uses:", line)
+    ]
+    assert uses
+    for line in uses:
+        assert re.fullmatch(r"uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+", line), line
+
+
+def test_scanners_are_pinned_by_digest_and_used_from_one_place() -> None:
+    images = re.findall(r"^\s*image: (\S+)$", SCANNERS.read_text(encoding="utf-8"), re.MULTILINE)
+    assert [image.split(":")[0] for image in images] == [
+        "aquasec/trivy", "anchore/syft", "anchore/grype",
+    ]
+    for image in images:
+        assert re.fullmatch(r"[\w/]+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", image), image
+    for workflow in WORKFLOWS:
+        text = workflow.read_text(encoding="utf-8")
+        assert not re.search(r"aquasec/|anchore/|:latest\b", text), workflow.name
+
+
+def test_no_scanner_gets_the_docker_socket() -> None:
+    for path in (SCANNERS, *WORKFLOWS):
+        assert "docker.sock" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_a_tag_does_not_start_the_disabled_release() -> None:
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    triggers = re.search(r"^on:\n((?:[ \t]+.*\n)+)", release, re.MULTILINE)
+    assert triggers and triggers.group(1).split() == ["workflow_dispatch:"]
+    assert re.search(r"^    if: false\b", release, re.MULTILINE)

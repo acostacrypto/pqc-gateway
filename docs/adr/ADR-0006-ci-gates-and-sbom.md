@@ -40,8 +40,30 @@ A pull request is blocked by:
 - `apt-get upgrade` makes the image depend on the day it is built.
 - Matching by CPE can report a false positive or miss an advisory. It does not
   replace watching the upstream announcements.
-- Not covered yet: pinning actions and scanner images by digest, Dependabot and
-  gates on the release workflow.
+- Not covered yet: gates on the release workflow, which is disabled until it has
+  them.
+
+## Pinned tools (2027-01-01)
+
+The scanners ran as `:latest` with the Docker socket mounted, and the actions by
+movable tag. In March 2026 malicious Trivy images were published, `latest`
+included, and tags of `trivy-action` were moved
+([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
+
+- Actions are pinned by commit SHA. The scanners are pinned by digest in
+  [`.github/scanners/docker-compose.yml`](../../.github/scanners/docker-compose.yml),
+  the only place that names them.
+- Scanners do not get the Docker socket. They read the checkout read-only, and
+  images from a `docker save` archive. Workflow checkouts do not keep the token.
+- Dependabot proposes updates weekly, seven days after a release. It does not
+  cover the gateway image, because changing its inputs changes the measured stack.
+- A tag no longer starts `release.yml`. The file lists what it needs first.
+
+The first pins are the versions that passed on `main` on 2026-12-29 for Trivy,
+Syft and the actions used there. A pin fixes what runs; it does not show that the
+version is trustworthy. Still movable: the runner image, the BuildKit image that
+`setup-buildx-action` starts, the Python tools installed with `pip`, and the
+vulnerability databases, which have to be current.
 
 ## Assessed findings
 
@@ -51,6 +73,18 @@ or HSS signature, and only exists in builds with `OQS_ENABLE_SIG_STFL_LMS=ON`.
 This build leaves it undefined, as `oqsconfig.h` in the image shows, and the
 project uses `liboqs` only for key exchange. Grype matches by version, so it
 keeps reporting the finding. It does not block, and no exception is recorded.
+
+**CVE-2026-120664, OpenSSL 3.5.10 (High in Grype): excepted until 2027-01-31**
+(assessed 2027-01-01). Verifying a certificate chain whose leaf has an invalid
+RFC 3779 address extension can take a disproportionate amount of work, a denial
+of service. OpenSSL 3.5.11 has the fix and is not released yet.
+
+The vulnerable code is in this image: OpenSSL builds RFC 3779 support by default.
+It is not reachable in the intended use, because the servers ask for no client
+certificate and the client connects only to the lab's servers, whose generated
+certificates do not have the extension. Pointing the client at another server
+would change that. The exception covers only OpenSSL 3.5.10, so it stops applying
+with the upgrade, which changes the measured stack.
 
 Upgrading to `liboqs` 0.17.0 is pending as a separate change: it has to be
 tested with `oqs-provider` and the BIKE L1 patch, and it changes the measured

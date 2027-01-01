@@ -125,7 +125,7 @@ run `PQC_LAB_TEST=1 pytest tests/integration`.
 | [`docker/`](docker/) | OpenSSL/OQS image, TLS server scripts, client image and Compose definition. |
 | [`src/python/pqc_gateway/`](src/python/pqc_gateway/) | Connection check and benchmark commands. |
 | [`tests/unit/`](tests/unit/) | Tests for the CLI, connection check, source pins and provider patch. |
-| [`.github/workflows/`](.github/workflows/) | CI, security checks and release workflow definitions. |
+| [`.github/workflows/`](.github/workflows/) | CI and security checks, and a disabled release workflow. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment and link to the first reference run. |
 

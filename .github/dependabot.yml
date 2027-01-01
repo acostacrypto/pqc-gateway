@@ -1,0 +1,25 @@
+# Updates for what CI pins (ADR-0006). The cooldown leaves time for a compromised
+# release to be found before it is proposed here.
+#
+# The gateway image is not listed: changing its inputs changes the measured stack.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /.github/scanners
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      scanners:
+        patterns: ["*"]

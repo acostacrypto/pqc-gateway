@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pinned by digest in that file, and without access to the Docker socket.
+  SCANNER: docker compose -f .github/scanners/docker-compose.yml run --rm -T
+
 concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
@@ -25,12 +29,13 @@ jobs:
     name: Gitleaks (secrets)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -41,9 +46,11 @@ jobs:
     name: Bandit + pip-audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -66,7 +73,7 @@ jobs:
 
       - name: Publish reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-security-reports
           path: security-reports/
@@ -81,48 +88,42 @@ jobs:
     name: Trivy fs (dependencies / misconfig)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Repository scan (Trivy fs)
         shell: bash
         run: |
           mkdir -p security-reports
-          docker run --rm \
-            -v "${{ github.workspace }}:/src:ro" \
-            aquasec/trivy:latest fs --ignorefile /src/.trivyignore.yaml \
+          $SCANNER trivy fs --ignorefile .trivyignore.yaml \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table \
-            /src | tee security-reports/trivy-fs.txt
+            . | tee security-reports/trivy-fs.txt
 
       - name: Configuration gate (Dockerfiles)
         shell: bash
         run: |
-          docker run --rm \
-            -v "${{ github.workspace }}:/src:ro" \
-            aquasec/trivy:latest config --ignorefile /src/.trivyignore.yaml \
+          $SCANNER trivy config --ignorefile .trivyignore.yaml \
             --severity HIGH,CRITICAL --exit-code 1 --format table \
-            /src | tee security-reports/trivy-config.txt
+            . | tee security-reports/trivy-config.txt
 
       - name: Components compiled from source (Grype)
         shell: bash
         run: |
           python3 .github/scripts/compiled_components.py --out security-reports/compiled.cdx.json
           python3 .github/scripts/compiled_components.py --canary --out canary.cdx.json
-          grype() {
-            docker run --rm -v "$PWD:/w:ro" -v grype-db:/db -e GRYPE_DB_CACHE_DIR=/db \
-              anchore/grype:latest "$@"
-          }
           # The canary has known vulnerabilities: finding none would mean that
           # the scan below proves nothing.
-          if grype sbom:/w/canary.cdx.json --fail-on high >/dev/null 2>&1; then
+          if $SCANNER grype sbom:canary.cdx.json --fail-on high >/dev/null 2>&1; then
             echo "::error::Grype did not match the canary component."
             exit 1
           fi
-          grype sbom:/w/security-reports/compiled.cdx.json -c /w/.grype.yaml --fail-on high \
+          $SCANNER grype sbom:security-reports/compiled.cdx.json -c .grype.yaml --fail-on high \
             | tee security-reports/grype-compiled.txt
 
       - name: Publish reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: trivy-fs-report
           path: security-reports/
