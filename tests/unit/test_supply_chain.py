@@ -1,9 +1,12 @@
 """Check the component list and the scan exceptions (ADR-0006), offline."""
 
 import importlib.util
+import json
 import re
 from datetime import date
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -34,6 +37,57 @@ def test_merging_adds_only_what_the_image_sbom_lacks() -> None:
     merged = script.merge(sbom, listed)["components"]
     assert [c["name"] for c in merged] == [c["name"] for c in listed]
     assert script.merge({"components": merged}, listed)["components"] == merged
+
+
+def _report(*identifiers: str, related: str | None = None) -> dict:
+    matches = [{"vulnerability": {"id": identifier}} for identifier in identifiers]
+    if related:
+        matches.append(
+            {"vulnerability": {"id": "GHSA-x"}, "relatedVulnerabilities": [{"id": related}]}
+        )
+    return {"matches": matches}
+
+
+@pytest.mark.parametrize(
+    ("report", "status"),
+    [
+        (_report(script.CANARY_CVE), 0),
+        (_report(related=script.CANARY_CVE), 0),
+        (_report("CVE-2000-0001"), 1),
+        (_report(), 1),
+        ({}, 1),
+        (None, 1),  # The scanner wrote something else, or nothing.
+    ],
+)
+def test_the_canary_must_be_reported_by_name(
+    tmp_path: Path, report: dict | None, status: int
+) -> None:
+    path = tmp_path / "report.json"
+    path.write_text("not a report" if report is None else json.dumps(report))
+    assert script.main(["--check-canary", str(path)]) == status
+    assert script.main(["--check-canary", str(tmp_path / "missing")]) == 1
+
+
+def test_the_canary_component_is_the_release_with_that_vulnerability(tmp_path: Path) -> None:
+    out = tmp_path / "canary.cdx.json"
+    assert script.main(["--canary", "--out", str(out)]) == 0
+    [component] = json.loads(out.read_text())["components"]
+    assert (component["name"], component["version"]) == ("openssl", script.CANARY_VERSION)
+    workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    assert "--check-canary canary.grype.json" in workflow
+
+
+def test_the_audit_leaves_out_only_the_packaging_tools() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    assert re.findall(r"--exclude (\S+)", workflow) == [
+        "pip", "setuptools", "wheel", "pqc-gateway-harness",
+    ]
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "security.yml"])
+def test_bandit_reads_all_the_python_code(workflow: str) -> None:
+    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    assert "bandit -r src/python benchmarks/scripts .github/scripts -ll -ii" in text
 
 
 def test_scan_exceptions_say_why_and_have_not_expired() -> None:

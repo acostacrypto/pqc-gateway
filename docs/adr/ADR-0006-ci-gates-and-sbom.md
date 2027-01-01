@@ -25,7 +25,11 @@ A pull request is blocked by:
 - The components are declared from the pins in `docker/Dockerfile.gateway` by
   `.github/scripts/compiled_components.py`, which also completes the image SBOM.
 - A canary with known vulnerabilities must be matched, so that a scanner that
-  matches nothing does not pass as a clean result.
+  matches nothing does not pass as a clean result. The report has to name
+  CVE-2022-3602: a scanner that fails for another reason does not count.
+- `pip-audit` audits every installed package but the packaging tools, and Bandit
+  reads all the Python code. The unit tests run on Python 3.11, the oldest the
+  project declares, and on 3.12, which reports coverage without gating on it.
 - Exceptions go in `.trivyignore.yaml` or `.grype.yaml`, with a reason and an
   expiry date.
 - Containers run as an unprivileged user, and runtime images upgrade the

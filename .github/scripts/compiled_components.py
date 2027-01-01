@@ -7,6 +7,7 @@ in docker/Dockerfile.gateway (ADR-0006).
     compiled_components.py --out compiled.cdx.json
     compiled_components.py --merge image-sbom.cdx.json --out image-sbom.cdx.json
     compiled_components.py --canary --out canary.cdx.json
+    compiled_components.py --check-canary grype-canary.json
 """
 
 import argparse
@@ -17,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "docker" / "Dockerfile.gateway"
+# A release with a published High vulnerability that the scanner has to report.
+CANARY_VERSION = "3.0.0"
+CANARY_CVE = "CVE-2022-3602"
 
 
 def _find(pattern: str, text: str) -> str:
@@ -67,23 +71,50 @@ def merge(sbom: dict, extra: list[dict]) -> dict:
     return sbom | {"components": [*sbom.get("components", []), *missing]}
 
 
+def matched(report: dict, cve: str) -> bool:
+    """Whether a Grype JSON report names ``cve``, directly or as a related identifier."""
+    return any(
+        cve == vulnerability.get("id")
+        for match in report.get("matches", [])
+        for vulnerability in (match.get("vulnerability", {}), *match.get("relatedVulnerabilities",
+                                                                          []))
+    )
+
+
 def document(listed: list[dict]) -> dict:
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "components": listed}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--merge", type=Path, help="Image SBOM to complete.")
     parser.add_argument(
         "--canary",
         action="store_true",
         help="A release with known vulnerabilities, to prove that the scanner matches.",
     )
+    parser.add_argument(
+        "--check-canary", type=Path, help="Grype JSON report of the canary. Exit 1 if not matched."
+    )
     args = parser.parse_args(argv)
+    if args.check_canary:
+        try:
+            report = json.loads(args.check_canary.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            print(f"canary: no readable report: {error}", file=sys.stderr)
+            return 1
+        if not matched(report, CANARY_CVE):
+            print(f"canary: the scanner did not report {CANARY_CVE}", file=sys.stderr)
+            return 1
+        return 0
+    if args.out is None:
+        parser.error("--out is required")
     if args.canary:
         result = document(
-            [_component("openssl", "3.0.0", "pkg:generic/openssl@3.0.0", "openssl")]
+            [_component(
+                "openssl", CANARY_VERSION, f"pkg:generic/openssl@{CANARY_VERSION}", "openssl"
+            )]
         )
     else:
         listed = components(

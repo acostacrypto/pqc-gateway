@@ -207,10 +207,12 @@ def conditions(host: dict) -> list[str]:
         notes.append("Server and client were not both pinned to CPUs.")
     governors = sorted({cpu.get("governor") or "" for cpu in power.get("cpus", {}).values()})
     if not any(governors):
-        notes.append("The CPU governor and power state could not be read from this host.")
+        notes.append("The CPU governor could not be read from this host.")
     elif governors != ["performance"]:
         notes.append(f"CPU governor: {', '.join(filter(None, governors))}.")
-    if power.get("on_ac_power") is False:
+    if power.get("on_ac_power") is None:
+        notes.append("Whether the machine was on AC power could not be read from this host.")
+    elif power["on_ac_power"] is False:
         notes.append("**The machine ran on battery.**")
     if host.get("other_running_containers"):
         notes.append(

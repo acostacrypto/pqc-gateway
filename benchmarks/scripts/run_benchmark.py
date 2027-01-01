@@ -216,7 +216,8 @@ def measure(options, passed, arguments, revision, changes, containers, stopped):
         "os": platform.platform(),
         "command": ["run_benchmark.py", *arguments],
     }
-    remote = f"/tmp/pqc-results/{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
+    # A directory in the client container, not on this machine.
+    remote = f"/tmp/pqc-results/{datetime.now(UTC):%Y%m%dT%H%M%S%f}"  # nosec B108
     bench = subprocess.run(
         [*COMPOSE, "exec", "-T", "client", "python3", "-m", "pqc_gateway.cli", "bench",
          *passed, "--out", remote, "--host-info", json.dumps(info)],
