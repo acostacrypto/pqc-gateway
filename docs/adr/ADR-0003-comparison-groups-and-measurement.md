@@ -26,7 +26,9 @@ several hybrid groups, so it needs both OpenSSL's `default` provider and
    `oqsprov/oqsprov_capabilities.c`, the minimum TLS and DTLS versions of code
    point 65042 change from `-1` to 1.3. The build applies the patch after
    fetching the pinned commit and fails if the line does not match.
-4. **Run 100 measured attempts per group**, after five warm-ups.
+4. **Run 100 measured attempts per group**, after five warm-ups. Protocol
+   version 3 later raised this to 1,000
+   ([methodology](../methodology.md#run-protocol)).
 5. **Use the OpenSSL configuration built into the image**, with `default` and
    `oqsprovider` active, for every condition. Record the provider that
    supplies each group. This replaces the default-provider-only reference

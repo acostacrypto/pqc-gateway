@@ -196,6 +196,51 @@ def test_each_limit_of_a_run_is_stated(metadata: dict, warning: str) -> None:
     assert not any(warning in note for note in analyze.limits([], _metadata()))
 
 
+@pytest.mark.parametrize(
+    ("protocol", "reps", "pilot"),
+    [("2", 100, False), ("3", 999, True), ("3", 1000, False)],
+)
+def test_a_reference_run_needs_more_attempts_since_protocol_3(
+    protocol: str, reps: int, pilot: bool
+) -> None:
+    metadata = _metadata(protocol_version=protocol, reps_per_condition=reps)
+    assert any("Pilot" in note for note in analyze.limits([], metadata)) is pilot
+
+
+def _host(**changes: object) -> dict:
+    quiet = {
+        "pinned_cpus": {"server": "0", "client": "2"},
+        "power": {"on_ac_power": True, "cpus": {"0": {"governor": "performance"}}},
+        "other_running_containers": 0,
+        "note": None,
+    }
+    return quiet | changes
+
+
+@pytest.mark.parametrize(
+    ("host", "warning"),
+    [
+        (_host(pinned_cpus={"server": "0", "client": None}), "not both pinned"),
+        (_host(power={"cpus": {"0": {"governor": None}}}), "could not be read"),
+        (_host(power={"cpus": {"0": {"governor": "powersave"}}}), "governor: powersave"),
+        (_host(power={"on_ac_power": False, "cpus": {}}), "on battery"),
+        (_host(other_running_containers=2), "2 other containers"),
+        (_host(note="Windows: balanced"), "Windows: balanced"),
+    ],
+)
+def test_each_condition_of_the_machine_is_stated(host: dict, warning: str) -> None:
+    assert analyze.conditions(_host()) == []
+    assert analyze.conditions({}) == []  # Runs made before they were recorded.
+    assert any(warning in note for note in analyze.conditions(host))
+    assert any(warning in note for note in analyze.limits([], _metadata(host=host)))
+
+
+def test_the_report_names_the_pinned_cpus() -> None:
+    summary = analyze.summarise(_rows())
+    assert "Pinned CPUs: server 0, client 2" in analyze.report("r", summary, {"host": _host()})
+    assert "Pinned CPUs" not in analyze.report("r", summary, {"host": {}})
+
+
 def test_failed_attempts_are_named_among_the_limits() -> None:
     summary = analyze.summarise(_rows())
     assert any("Some attempts failed" in note for note in analyze.limits(summary, _metadata()))

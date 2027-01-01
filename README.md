@@ -104,11 +104,12 @@ With Python 3.11 or newer on the host and no uncommitted changes:
 python benchmarks/scripts/run_benchmark.py
 ```
 
-It builds and starts the lab from the current commit, runs 5 warm-ups and 100
-measured attempts per group and writes a CSV and a metadata file to
-`benchmarks/results/`. See [`docs/methodology.md`](docs/methodology.md). Add
-`--reps 5` for a quick pilot, and `--allow-uncommitted` to try changes that are
-not committed yet.
+It builds and starts the lab from the current commit, runs 5 warm-ups and 1,000
+measured attempts per group, a few minutes, and writes a CSV and a metadata file
+to `benchmarks/results/`. Add `--reps 5` for a quick pilot, and
+`--allow-uncommitted` to try changes that are not committed yet. For a reference
+run, pin server and client and prepare the machine as
+[`docs/methodology.md`](docs/methodology.md#conditions-of-the-machine) says.
 
 Summarise the newest run as a report, a summary CSV and a chart:
 

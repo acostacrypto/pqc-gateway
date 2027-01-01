@@ -238,7 +238,7 @@ def test_run_benchmark_measures_the_images_it_built(lab: None, tmp_path: Path) -
     run = subprocess.run(
         # Also accepts a checkout with changes, to be usable during development.
         [sys.executable, str(script), "--allow-uncommitted", "--reps", "1", "--warmups", "0",
-         "--out", str(tmp_path)],
+         "--server-cpus", "0", "--client-cpus", "1", "--out", str(tmp_path)],
         capture_output=True, text=True, timeout=1800, check=False,
         env=os.environ | {"COMPOSE_PROJECT_NAME": COMPOSE[3]},
     )
@@ -250,3 +250,17 @@ def test_run_benchmark_measures_the_images_it_built(lab: None, tmp_path: Path) -
     assert host["image_revision"].startswith(host["git_revision"])
     assert all(image.startswith("sha256:") for image in host["image_ids"].values())
     assert host["server_tlsbench_sha256"] == metadata["environment"]["tlsbench_sha256"]
+    assert host["pinned_cpus"] == {"server": "0", "client": "1"}
+    assert host["stopped_services"] == ["proxy", "backend"]
+
+    # The lab is left as it was: nothing pinned, frequent checks, all services up.
+    for service in ("gateway", "client"):
+        container = _compose("ps", "-q", service).stdout.strip()
+        found = subprocess.run(
+            ["docker", "inspect", "--format", "[{{.HostConfig.CpusetCpus}}] "
+             "{{if .Config.Healthcheck}}{{.Config.Healthcheck.Interval}}{{end}}", container],
+            capture_output=True, text=True, check=True,
+        ).stdout.split()
+        assert found == (["[]", "5s"] if service == "gateway" else ["[]"])
+    up = _compose("ps", "--status", "running", "--services").stdout.split()
+    assert {"gateway", "client", "proxy", "backend"} <= set(up)
