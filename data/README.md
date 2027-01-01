@@ -9,6 +9,9 @@ fixtures or parameter tables cited from the literature.
 
 ## Rules
 
+- The project's own data is licensed under
+  [CC BY 4.0](../docs/results/README.md#licence-of-the-data). A dataset from
+  elsewhere states its own licence.
 - No keys, certificates or real third-party data (blocked by `.gitignore` and
   by `CONTRIBUTING.md`).
 - Wireshark captures: **anonymised** before being added (MAC/IP/hosts).
