@@ -222,6 +222,15 @@ def test_client_receives_only_the_ca_certificate(lab: None) -> None:
     assert "ca.crt" in listing.stdout
     assert "pqc-server" not in listing.stdout
     assert ".key" not in listing.stdout
+    write = _compose("exec", "-T", "client", "touch", "/run/pqc-trust/ca.crt")
+    assert write.returncode != 0
+    assert "Read-only file system" in write.stderr
+
+
+def test_the_ca_key_does_not_outlive_the_signing(lab: None) -> None:
+    listing = _compose("exec", "-T", "gateway", "ls", "-A", "/run/pqc-server")
+    assert "server.key" in listing.stdout.split(), listing.stderr
+    assert "ca.key" not in listing.stdout.split()
 
 
 def test_run_benchmark_measures_the_images_it_built(lab: None, tmp_path: Path) -> None:

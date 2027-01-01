@@ -24,7 +24,8 @@ distribution's OpenSSL, which has no ML-KEM.
   `docker/tls-profiles.conf`. The default is `strict-standard`.
 - **The backend is only on an internal network.** The client cannot reach it.
 - **The proxy reports the negotiated group** in `X-TLS-Group`, replacing any
-  value from the client.
+  value from the client. The backend calls it classical or hybrid only if it is
+  one of the compared groups, and `unknown` otherwise.
 - **Session tickets and cache are off**, so every connection does a full
   handshake.
 - No port is published on the host.

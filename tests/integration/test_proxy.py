@@ -8,6 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from pqc_gateway import profiles
+
+PROFILES = profiles.load()
 COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker" / "docker-compose.yml"
 # A separate project so the test never removes a lab started by hand.
 COMPOSE = ["docker", "compose", "-p", "pqc-gateway-proxy-test", "-f", str(COMPOSE_FILE)]
@@ -74,9 +77,36 @@ def test_a_group_header_from_the_client_is_replaced(stack: None) -> None:
     assert "forged" not in sent.stdout
 
 
+def _connect(service: str, address: str) -> str:
+    """Return ``open``, or the name of the error, for a TCP connection to the backend."""
+    script = (
+        "import socket, sys\n"
+        "try: socket.create_connection((sys.argv[1], 8080), 3); print('open')\n"
+        "except OSError as error: print(type(error).__name__)"
+    )
+    return _compose("exec", "-T", service, "python3", "-c", script, address).stdout.strip()
+
+
 def test_the_client_cannot_reach_the_backend(stack: None) -> None:
     resolved = _compose("exec", "-T", "client", "getent", "hosts", "backend")
     assert resolved.returncode == 2, resolved.stdout
+
+    # Nor by address, which the backend itself can use.
+    address = _compose("exec", "-T", "backend", "hostname", "-i").stdout.strip()
+    assert _connect("backend", address) == "open"
+    assert _connect("client", address) not in ("open", "")
+
+
+def test_private_keys_stay_in_the_proxy(stack: None) -> None:
+    private = _compose("exec", "-T", "proxy", "ls", "-A", "/run/pqc-server")
+    assert "server.key" in private.stdout.split(), private.stderr
+    assert "ca.key" not in private.stdout.split()
+
+    trust = _compose("exec", "-T", "client", "ls", "-A", "/run/pqc-proxy-trust")
+    assert trust.stdout.split() == ["ca.crt"], trust.stderr
+    write = _compose("exec", "-T", "client", "touch", "/run/pqc-proxy-trust/ca.crt")
+    assert write.returncode != 0
+    assert "Read-only file system" in write.stderr
 
 
 def test_the_proxy_answers_502_without_its_backend(stack: None) -> None:
@@ -93,9 +123,33 @@ def test_the_compatible_profile_records_a_classical_client(stack: None) -> None:
     _start("compatible")
     classical = _answer(_request("--profile", "compatible", "--group", "x25519"))
     assert classical["tls_group_kind"] == "classical"
+    other = _answer(_request("--profile", "compatible", "--group", "secp384r1"))
+    assert (other["tls_group"], other["tls_group_kind"]) == ("secp384r1", "classical")
     preferred = _answer(
         _request("--profile", "compatible", "--offer", "x25519:X25519MLKEM768")
     )
     assert preferred["tls_group_kind"] == "hybrid"
     logs = _compose("logs", "backend").stdout
     assert "(classical)" in logs and "(hybrid)" in logs
+
+    # TLS 1.2 has x25519 too, so only the protocol version can stop this client.
+    # strict-standard would refuse it anyway, for lack of a common group.
+    old = _compose(
+        "exec", "-T", "client", "sh", "-c",
+        "openssl s_client -connect proxy:8443 -servername proxy -tls1_2 -groups x25519 "
+        "-CAfile /run/pqc-proxy-trust/ca.crt -verify_return_error </dev/null",
+        profile="compatible",
+    )
+    assert old.returncode != 0
+    assert "alert protocol version" in old.stderr
+
+
+@pytest.mark.parametrize("profile", ["strict-all", "strict-code"])
+def test_the_proxy_applies_the_experimental_profiles(stack: None, profile: str) -> None:
+    _start(profile)
+    for group in PROFILES[profile].groups:
+        answer = _answer(_request("--profile", profile, "--group", group))
+        assert (answer["tls_group"].lower(), answer["tls_group_kind"]) == (group.lower(), "hybrid")
+    refused = _request("--group", "x25519")
+    assert refused.returncode != 0
+    assert "alert handshake failure" in refused.stderr

@@ -35,8 +35,12 @@ KINDS = {"Classical": "#257de0", "ML-KEM": "#f47230", "BIKE": "#00b894", "HQC": 
 
 def kind(group: str) -> str:
     name = group.lower()
-    return next((k for k in ("ML-KEM", "BIKE", "HQC") if k.replace("-", "").lower() in name),
-                "Classical")
+    if name in ("x25519", "x448", "secp384r1", "secp521r1"):
+        return "Classical"
+    for found in ("ML-KEM", "BIKE", "HQC"):
+        if found.replace("-", "").lower() in name:
+            return found
+    raise ValueError(f"unknown group: {group}")
 
 
 def nist_category(group: str) -> str:
