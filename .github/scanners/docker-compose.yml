@@ -1,0 +1,42 @@
+# The scanners that CI runs (ADR-0006), pinned by digest. Dependabot updates
+# them here. Keep the version next to the digest: only the digest is used.
+#
+# They read the checkout read-only, and never the Docker socket: images are
+# scanned from a `docker save` archive. Reports go to standard output.
+#
+#   docker compose -f .github/scanners/docker-compose.yml run --rm -T trivy --version
+
+name: pqc-gateway-scanners
+
+x-scanner: &scanner
+  network_mode: bridge
+  working_dir: /src
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  trivy:
+    <<: *scanner
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    volumes:
+      - ../..:/src:ro
+      - trivy-cache:/root/.cache/trivy
+
+  syft:
+    <<: *scanner
+    image: anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+    volumes:
+      - ../..:/src:ro
+
+  grype:
+    <<: *scanner
+    image: anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+    environment:
+      GRYPE_DB_CACHE_DIR: /db
+    volumes:
+      - ../..:/src:ro
+      - grype-db:/db
+
+volumes:
+  trivy-cache:
+  grype-db:

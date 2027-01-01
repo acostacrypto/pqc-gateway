@@ -40,8 +40,30 @@ A pull request is blocked by:
 - `apt-get upgrade` makes the image depend on the day it is built.
 - Matching by CPE can report a false positive or miss an advisory. It does not
   replace watching the upstream announcements.
-- Not covered yet: pinning actions and scanner images by digest, Dependabot and
-  gates on the release workflow.
+- Not covered yet: gates on the release workflow, which is disabled until it has
+  them.
+
+## Pinned tools (2027-01-01)
+
+The scanners ran as `:latest` with the Docker socket mounted, and the actions by
+movable tag. In March 2026 malicious Trivy images were published, `latest`
+included, and tags of `trivy-action` were moved
+([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
+
+- Actions are pinned by commit SHA. The scanners are pinned by digest in
+  [`.github/scanners/docker-compose.yml`](../../.github/scanners/docker-compose.yml),
+  the only place that names them.
+- Scanners do not get the Docker socket. They read the checkout read-only, and
+  images from a `docker save` archive. Workflow checkouts do not keep the token.
+- Dependabot proposes updates weekly, seven days after a release. It does not
+  cover the gateway image, because changing its inputs changes the measured stack.
+- A tag no longer starts `release.yml`. The file lists what it needs first.
+
+The first pins are the versions that passed on `main` on 2026-12-29 for Trivy,
+Syft and the actions used there. A pin fixes what runs; it does not show that the
+version is trustworthy. Still movable: the runner image, the BuildKit image that
+`setup-buildx-action` starts, the Python tools installed with `pip`, and the
+vulnerability databases, which have to be current.
 
 ## Assessed findings
 
