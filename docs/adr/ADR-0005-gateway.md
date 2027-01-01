@@ -26,6 +26,11 @@ distribution's OpenSSL, which has no ML-KEM.
 - **The proxy reports the negotiated group** in `X-TLS-Group`, replacing any
   value from the client. The backend calls it classical or hybrid only if it is
   one of the compared groups, and `unknown` otherwise.
+- **The proxy resolves the backend again** every 5 s (`resolve` in an
+  `upstream` block, with Docker's DNS). Before, a backend that came back with
+  another address left the proxy answering 502 while it stayed healthy. After a
+  restart of the backend, requests can fail for a few seconds. The proxy's
+  healthcheck covers only the proxy.
 - **Session tickets and cache are off**, so every connection does a full
   handshake.
 - No port is published on the host.

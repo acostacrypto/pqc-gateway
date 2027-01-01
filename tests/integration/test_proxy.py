@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -109,6 +110,20 @@ def test_private_keys_stay_in_the_proxy(stack: None) -> None:
     assert "Read-only file system" in write.stderr
 
 
+def _eventually(seconds: int = 30) -> subprocess.CompletedProcess[str]:
+    """Send requests until one succeeds: the proxy asks for the address every 5 s."""
+    deadline = time.monotonic() + seconds
+    result = _request()
+    while result.returncode != 0 and time.monotonic() < deadline:
+        time.sleep(1)
+        result = _request()
+    return result
+
+
+def _backend_address() -> str:
+    return _compose("exec", "-T", "backend", "hostname", "-i").stdout.strip()
+
+
 def test_the_proxy_answers_502_without_its_backend(stack: None) -> None:
     assert _compose("stop", "backend").returncode == 0
     try:
@@ -117,6 +132,27 @@ def test_the_proxy_answers_502_without_its_backend(stack: None) -> None:
         _start("strict-standard")
     assert result.returncode != 0
     assert "no backend reply (502" in result.stderr or "(504" in result.stderr
+    assert _eventually().returncode == 0
+
+
+def test_the_proxy_finds_a_backend_that_came_back_elsewhere(stack: None) -> None:
+    proxy = _compose("ps", "-q", "proxy").stdout.strip()
+    before = _backend_address()
+    assert _compose("stop", "backend").returncode == 0
+    # Takes the address that the backend just left.
+    holder = subprocess.run(
+        ["docker", "run", "-d", "--rm", "--network", f"{COMPOSE[3]}_backend-net",
+         "pqc-gateway-client:local", "sleep", "120"],
+        capture_output=True, text=True, timeout=60, check=True,
+    ).stdout.strip()
+    try:
+        _start("strict-standard")
+        assert _backend_address() != before
+        answer = _answer(_eventually())
+    finally:
+        subprocess.run(["docker", "rm", "-f", holder], capture_output=True, timeout=60)
+    assert answer["tls_group"] == "X25519MLKEM768"
+    assert _compose("ps", "-q", "proxy").stdout.strip() == proxy  # It was not restarted.
 
 
 def test_the_compatible_profile_records_a_classical_client(stack: None) -> None:
@@ -153,3 +189,20 @@ def test_the_proxy_applies_the_experimental_profiles(stack: None, profile: str) 
     refused = _request("--group", "x25519")
     assert refused.returncode != 0
     assert "alert handshake failure" in refused.stderr
+
+
+@pytest.mark.parametrize("service", ["gateway", "proxy", "backend", "client"])
+def test_every_container_is_hardened(stack: None, service: str) -> None:
+    container = _compose("ps", "-q", service).stdout.strip()
+    found = subprocess.run(
+        ["docker", "inspect", "--format", "{{json .HostConfig}}", container],
+        capture_output=True, text=True, timeout=60, check=True,
+    )
+    settings = json.loads(found.stdout)
+    assert settings["ReadonlyRootfs"] is True
+    assert settings["CapDrop"] == ["ALL"]
+    assert "no-new-privileges:true" in settings["SecurityOpt"]
+    assert settings["PidsLimit"] == 128
+    write = _compose("exec", "-T", service, "touch", "/etc/written")
+    assert write.returncode != 0
+    assert "Read-only file system" in write.stderr

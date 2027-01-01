@@ -161,7 +161,6 @@ def main(arguments: list[str]) -> int:
 
     running = (output(*COMPOSE, "ps", "--status", "running", "--services") or "").split()
     stopped = [service for service in IDLE if service in running]
-    keep = False  # Leave the containers as they are, with the results in them.
     try:
         if stopped and subprocess.run([*COMPOSE, "stop", *stopped], check=False).returncode:
             return fail(f"could not stop {', '.join(stopped)}")
@@ -177,19 +176,17 @@ def main(arguments: list[str]) -> int:
                 return fail(f"{service} does not run revision {built}: {found}")
             if found[2] != (pinned[service] or ""):
                 return fail(f"{service} is not pinned as asked: {found[2]!r}")
-        status, keep = measure(options, passed, arguments, revision, changes, containers, stopped)
-        return status
+        return measure(options, passed, arguments, revision, changes, containers, stopped)
     finally:
-        if not keep:
-            subprocess.run(
-                [*COMPOSE, "up", "-d", "--no-build", "--wait", *SERVICES], check=False, env=normal
-            )
+        subprocess.run(
+            [*COMPOSE, "up", "-d", "--no-build", "--wait", *SERVICES], check=False, env=normal
+        )
         if stopped:
             subprocess.run([*COMPOSE, "start", *stopped], check=False, env=normal)
 
 
 def measure(options, passed, arguments, revision, changes, containers, stopped):
-    """Run ``bench`` in the prepared lab. Return the exit code and whether it must be kept."""
+    """Run ``bench`` in the prepared lab and return the exit code."""
     built = containers["gateway"][1]
     others = output("docker", "ps", "-q")
 
@@ -216,8 +213,8 @@ def measure(options, passed, arguments, revision, changes, containers, stopped):
         "os": platform.platform(),
         "command": ["run_benchmark.py", *arguments],
     }
-    # A directory in the client container, not on this machine.
-    remote = f"/tmp/pqc-results/{datetime.now(UTC):%Y%m%dT%H%M%S%f}"  # nosec B108
+    # In the client's results volume, which outlives the container.
+    remote = f"/app/benchmarks/results/{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
     bench = subprocess.run(
         [*COMPOSE, "exec", "-T", "client", "python3", "-m", "pqc_gateway.cli", "bench",
          *passed, "--out", remote, "--host-info", json.dumps(info)],
@@ -231,8 +228,12 @@ def measure(options, passed, arguments, revision, changes, containers, stopped):
     if copy.returncode == 0:
         print(f"Results copied to {options.out}")
     else:
-        print(f"run_benchmark: the results are still in client:{remote}", file=sys.stderr)
-    return bench.returncode or copy.returncode, copy.returncode != 0
+        print(
+            f"run_benchmark: the results are still in client:{remote}. Copy them before "
+            "`docker compose down --volumes`, which deletes them.",
+            file=sys.stderr,
+        )
+    return bench.returncode or copy.returncode
 
 
 if __name__ == "__main__":

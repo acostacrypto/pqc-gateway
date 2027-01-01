@@ -10,8 +10,18 @@
 
 name: pqc-gateway
 
+# No capabilities, no new privileges and a read-only root filesystem: what a
+# service writes goes to a volume or a tmpfs. No CPU limit, which would change the
+# measurements (ADR-0007).
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  pids_limit: 128
+
 services:
   gateway:
+    <<: *hardening
     build:
       context: ..
       dockerfile: docker/Dockerfile.gateway
@@ -46,6 +56,7 @@ services:
   # The gateway of ADR-0005: TLS termination with one profile, then HTTP to
   # the backend. No port is published on the host.
   proxy:
+    <<: *hardening
     build:
       context: ..
       dockerfile_inline: FROM gateway-base
@@ -74,6 +85,7 @@ services:
       start_period: 10s
 
   backend:
+    <<: *hardening
     build:
       context: ..
       dockerfile_inline: FROM client-base
@@ -93,6 +105,7 @@ services:
       start_period: 10s
 
   client:
+    <<: *hardening
     build:
       context: ..
       dockerfile: docker/Dockerfile.client
@@ -108,6 +121,10 @@ services:
     volumes:
       - lab-ca:/run/pqc-trust:ro
       - proxy-ca:/run/pqc-proxy-trust:ro
+      # The output of bench. A volume, so that `docker compose cp` can read it.
+      - bench-results:/app/benchmarks/results
+    tmpfs:
+      - /tmp:mode=1777
     # Check the lab connection with:
     #   docker compose exec client python3 -m pqc_gateway.cli check
     command: ["sleep", "infinity"]
@@ -118,6 +135,7 @@ services:
 volumes:
   lab-ca:
   proxy-ca:
+  bench-results:
 
 # The client, the lab server and the proxy share pqc-net. The backend is only on
 # an internal network, so only the proxy can reach it.
