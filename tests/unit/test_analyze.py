@@ -221,7 +221,11 @@ def _host(**changes: object) -> dict:
     ("host", "warning"),
     [
         (_host(pinned_cpus={"server": "0", "client": None}), "not both pinned"),
-        (_host(power={"cpus": {"0": {"governor": None}}}), "could not be read"),
+        (
+            _host(power={"on_ac_power": True, "cpus": {"0": {"governor": None}}}),
+            "governor could not be read",
+        ),
+        (_host(power={"cpus": {"0": {"governor": "performance"}}}), "on AC power could not"),
         (_host(power={"cpus": {"0": {"governor": "powersave"}}}), "governor: powersave"),
         (_host(power={"on_ac_power": False, "cpus": {}}), "on battery"),
         (_host(other_running_containers=2), "2 other containers"),
@@ -233,6 +237,14 @@ def test_each_condition_of_the_machine_is_stated(host: dict, warning: str) -> No
     assert analyze.conditions({}) == []  # Runs made before they were recorded.
     assert any(warning in note for note in analyze.conditions(host))
     assert any(warning in note for note in analyze.limits([], _metadata(host=host)))
+
+
+def test_only_what_was_not_read_is_called_unknown() -> None:
+    # WSL2 tells whether there is AC power, but not the governor.
+    notes = analyze.conditions(
+        _host(power={"on_ac_power": True, "cpus": {"0": {"governor": None}}})
+    )
+    assert notes == ["The CPU governor could not be read from this host."]
 
 
 def test_the_report_names_the_pinned_cpus() -> None:

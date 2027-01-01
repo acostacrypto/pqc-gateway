@@ -44,7 +44,7 @@ jobs:
 
       - name: Bandit (Python static security analysis)
         # -ll/-ii: fails only on findings with severity and confidence >= medium
-        run: bandit -r src/python -ll -ii
+        run: bandit -r src/python benchmarks/scripts .github/scripts -ll -ii
 
       - name: cppcheck (C/C++, only if there is source code)
         shell: bash
@@ -62,7 +62,9 @@ jobs:
                    --error-exitcode=1 --inline-suppr "${files[@]}"
 
   # ---------------------------------------------------------------------------
-  # 2) Unit tests (the Docker lab tests run in the job below)
+  # 2) Unit tests (the Docker lab tests run in the job below), on the oldest
+  #    Python the project declares and on the one it is developed with, which
+  #    also reports coverage. A required check: keep the name.
   # ---------------------------------------------------------------------------
   unit-tests:
     name: Unit tests
@@ -74,15 +76,22 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          # The last version listed is the one `python` runs.
+          python-version: |
+            3.11
+            3.12
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Install development dependencies
-        run: python -m pip install --upgrade ".[dev]"
+      - name: pytest on Python 3.11
+        run: |
+          python3.11 -m pip install --upgrade ".[dev]"
+          python3.11 -m pytest -q
 
-      - name: pytest
-        run: pytest -v
+      - name: pytest on Python 3.12, with coverage
+        run: |
+          python -m pip install --upgrade ".[dev]"
+          python -m pytest -v --cov --cov-report=term-missing
 
   # ---------------------------------------------------------------------------
   # 3) Docker image: build, lab tests, vulnerability gate and SBOM (ADR-0006)

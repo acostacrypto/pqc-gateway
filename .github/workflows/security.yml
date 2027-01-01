@@ -60,14 +60,14 @@ jobs:
         run: python -m pip install --upgrade ".[dev]"
 
       - name: Bandit (Python static security analysis)
-        run: bandit -r src/python -ll -ii
+        run: bandit -r src/python benchmarks/scripts .github/scripts -ll -ii
 
       - name: pip-audit (dependencies)
         run: |
           mkdir -p security-reports
-          pip freeze \
-            | grep -viE '^(pip|setuptools|wheel|pqc-gateway)' \
-            > security-reports/requirements-ci.txt
+          # By exact name: pip-audit and its libraries are audited too.
+          pip freeze --exclude pip --exclude setuptools --exclude wheel \
+            --exclude pqc-gateway-harness > security-reports/requirements-ci.txt
           pip-audit -r security-reports/requirements-ci.txt \
             --format markdown --output security-reports/pip-audit.md
 
@@ -112,12 +112,11 @@ jobs:
         run: |
           python3 .github/scripts/compiled_components.py --out security-reports/compiled.cdx.json
           python3 .github/scripts/compiled_components.py --canary --out canary.cdx.json
-          # The canary has known vulnerabilities: finding none would mean that
-          # the scan below proves nothing.
-          if $SCANNER grype sbom:canary.cdx.json --fail-on high >/dev/null 2>&1; then
-            echo "::error::Grype did not match the canary component."
-            exit 1
-          fi
+          # The canary has known vulnerabilities. If the scanner does not report
+          # the expected one, the scan below proves nothing. A scanner that
+          # fails to run fails the step here.
+          $SCANNER grype sbom:canary.cdx.json -o json > canary.grype.json
+          python3 .github/scripts/compiled_components.py --check-canary canary.grype.json
           $SCANNER grype sbom:security-reports/compiled.cdx.json -c .grype.yaml --fail-on high \
             | tee security-reports/grype-compiled.txt
 
