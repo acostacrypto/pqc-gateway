@@ -66,6 +66,11 @@ def test_every_group_has_a_kind_and_hybrids_a_category() -> None:
         assert bool(analyze.nist_category(group)) == (name != "Classical")
 
 
+def test_an_unknown_group_is_not_taken_for_a_classical_one() -> None:
+    with pytest.raises(ValueError, match="prime256v1"):
+        analyze.kind("prime256v1")
+
+
 def test_outputs_are_written_and_reproducible(tmp_path: Path) -> None:
     data = tmp_path / "run.csv"
     with data.open("w", newline="", encoding="utf-8") as target:

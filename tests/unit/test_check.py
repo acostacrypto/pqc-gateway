@@ -42,7 +42,8 @@ def test_each_tls_and_identity_condition_is_required(missing: str) -> None:
 
 def test_command_trusts_only_the_given_ca() -> None:
     args = check.command("x25519", "gateway", 4433, "gateway", "/trust/ca.crt")
-    assert {"-verify_return_error", "-no-CApath", "-no-CAstore"} <= set(args)
+    assert {"-verify_return_error", "-no-CApath", "-no-CAstore", "-tls1_3"} <= set(args)
+    assert args[args.index("-verify_hostname") + 1] == "gateway"
     assert args[args.index("-CAfile") + 1] == "/trust/ca.crt"
 
 

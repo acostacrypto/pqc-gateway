@@ -12,26 +12,7 @@ import sys
 from collections.abc import Sequence
 
 from pqc_gateway import profiles
-
-# The groups the lab server accepts (ADR-0003).
-GROUPS = (
-    "x25519",
-    "X25519MLKEM768",
-    "x25519_bikel1",
-    "x25519_hqc1",
-    "x448",
-    "x448_mlkem768",
-    "x448_bikel3",
-    "x448_hqc3",
-    "secp384r1",
-    "p384_mlkem768",
-    "p384_bikel3",
-    "p384_hqc3",
-    "secp521r1",
-    "p521_mlkem1024",
-    "p521_bikel5",
-    "p521_hqc5",
-)
+from pqc_gateway.profiles import GROUPS as GROUPS
 
 # s_client reports the group in one of three forms:
 #   Negotiated TLS1.3 group: X25519MLKEM768     (KEM groups)

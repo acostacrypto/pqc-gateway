@@ -15,6 +15,12 @@ def test_dockerfile_defaults_to_full_commits(name: str) -> None:
     assert re.search(rf"^ARG {name}=[0-9a-f]{{40}}$", dockerfile, re.MULTILINE)
 
 
+def test_nginx_has_a_version_and_a_sha256() -> None:
+    dockerfile = (DOCKER / "Dockerfile.gateway").read_text(encoding="utf-8")
+    assert re.search(r"^ARG NGINX_VERSION=\d+\.\d+\.\d+$", dockerfile, re.MULTILINE)
+    assert re.search(r"^ARG NGINX_SHA256=[0-9a-f]{64}$", dockerfile, re.MULTILINE)
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 

@@ -10,7 +10,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+# The groups the lab server accepts (ADR-0003).
+GROUPS = (
+    "x25519",
+    "X25519MLKEM768",
+    "x25519_bikel1",
+    "x25519_hqc1",
+    "x448",
+    "x448_mlkem768",
+    "x448_bikel3",
+    "x448_hqc3",
+    "secp384r1",
+    "p384_mlkem768",
+    "p384_bikel3",
+    "p384_hqc3",
+    "secp521r1",
+    "p521_mlkem1024",
+    "p521_bikel5",
+    "p521_hqc5",
+)
 CLASSICAL = frozenset({"x25519", "x448", "secp384r1", "secp521r1"})
+HYBRID = frozenset(group.lower() for group in GROUPS) - CLASSICAL
 
 # Where the images install the file; a checkout has it under docker/.
 _LOCATIONS = (Path("/usr/local/share/pqc-gateway/tls-profiles.conf"),)
@@ -41,7 +61,15 @@ class Profile:
 
 
 def kind(group: str) -> str:
-    return "classical" if group.lower() in CLASSICAL else "hybrid"
+    """Return ``classical``, ``hybrid`` or, for a group not listed here, ``unknown``.
+
+    A group must be known to be called hybrid: OpenSSL has classical groups that
+    the lab does not use, and proxies can report a group by its number.
+    """
+    name = group.lower()
+    if name in CLASSICAL:
+        return "classical"
+    return "hybrid" if name in HYBRID else "unknown"
 
 
 def parse(text: str) -> dict[str, Profile]:
