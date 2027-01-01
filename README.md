@@ -81,15 +81,17 @@ docker compose -f docker/docker-compose.yml exec client python3 -m pqc_gateway.c
 
 ## Run the benchmark
 
-With the lab running and Python 3.11 or newer on the host:
+With Python 3.11 or newer on the host and no uncommitted changes:
 
 ```bash
 python benchmarks/scripts/run_benchmark.py
 ```
 
-It runs 5 warm-ups and 100 measured attempts per group and writes a CSV and a
-metadata file to `benchmarks/results/`. See
-[`docs/methodology.md`](docs/methodology.md). Add `--reps 5` for a quick pilot.
+It builds and starts the lab from the current commit, runs 5 warm-ups and 100
+measured attempts per group and writes a CSV and a metadata file to
+`benchmarks/results/`. See [`docs/methodology.md`](docs/methodology.md). Add
+`--reps 5` for a quick pilot, and `--allow-uncommitted` to try changes that are
+not committed yet.
 
 Summarise the newest run as a report, a summary CSV and a chart:
 

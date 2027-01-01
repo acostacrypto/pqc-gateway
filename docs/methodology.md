@@ -111,12 +111,20 @@ primary metrics.
 
 ## Data and reproducibility
 
-With the lab running, this measures all groups and copies the CSV and metadata
-to `benchmarks/results/`:
+This builds the lab from the current commit, measures all groups and copies the
+CSV and metadata to `benchmarks/results/`:
 
 ```bash
 python benchmarks/scripts/run_benchmark.py
 ```
+
+The script writes the commit into the images as a label and, before measuring,
+checks it in the running containers. It stops if they differ or if the checkout
+has uncommitted changes; `--allow-uncommitted` is for trial runs and is recorded.
+The two runs of 2026-12-29 are older than this check.
+
+`bench` keeps failed attempts as data. It exits with an error if some group has no
+valid measurement, and so does the analysis.
 
 The gateway healthcheck makes handshakes only until the lab is ready, so it does
 not add CPU load to a run.

@@ -195,7 +195,8 @@ def _load() -> list[float] | None:
 def run(args, worker: Worker | None = None) -> int:
     """Measure every group and write ``<run_id>.csv`` and ``<run_id>.meta.json``.
 
-    Returns 0 when the run completes, even with failed attempts, which are data.
+    Failed attempts are data and do not fail the run. It returns 1 if some group
+    has no valid measurement at all, because the comparison is then incomplete.
     """
     if args.reps < 1 or args.warmups < 0:
         print("bench: --reps must be at least 1 and --warmups at least 0", file=sys.stderr)
@@ -246,6 +247,7 @@ def run(args, worker: Worker | None = None) -> int:
 
     save_metadata()
     failed = invalid = 0
+    valid = dict.fromkeys(GROUPS, 0)
     try:
         with data_path.open("w", newline="", encoding="utf-8") as data:
             writer = csv.DictWriter(data, FIELDS)
@@ -272,6 +274,9 @@ def run(args, worker: Worker | None = None) -> int:
                 if not attempt["warmup"]:
                     failed += not result.get("success")
                     invalid += bool(result.get("measurement_issue"))
+                    valid[group] += bool(
+                        result.get("success") and not result.get("measurement_issue")
+                    )
     finally:
         worker.close()
 
@@ -282,6 +287,7 @@ def run(args, worker: Worker | None = None) -> int:
         measured_attempts=args.reps * len(GROUPS),
         measured_failures=failed,
         measured_with_issues=invalid,
+        groups_without_valid_measurements=[group for group, n in valid.items() if n == 0],
     )
     save_metadata()
     print(
@@ -290,4 +296,7 @@ def run(args, worker: Worker | None = None) -> int:
     )
     print(data_path)
     print(meta_path)
+    if missing := metadata["groups_without_valid_measurements"]:
+        print(f"bench: no valid measurement for {', '.join(missing)}", file=sys.stderr)
+        return 1
     return 0
