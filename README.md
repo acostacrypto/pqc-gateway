@@ -150,6 +150,9 @@ run `PQC_LAB_TEST=1 pytest tests/integration`.
 | [`.github/workflows/`](.github/workflows/) | CI and security checks, and a disabled release workflow. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment. |
+| [`docs/reproduction.md`](docs/reproduction.md) | How to reproduce the lab, the figures and a run. |
+| [`docs/negotiation-evidence.md`](docs/negotiation-evidence.md) | Example negotiations and how to read them. |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed, by pull request. |
 | [`docs/results/`](docs/results/) | Published runs, their analyses and the licence of the data. |
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR workflow,
