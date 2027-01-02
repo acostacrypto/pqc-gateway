@@ -305,6 +305,22 @@ def test_a_group_without_valid_measurements_fails_but_is_reported(
     assert (tmp_path / "run.analysis" / "report.md").is_file()
 
 
+@pytest.mark.parametrize("broken", ["a.csv", "b.csv"])
+def test_runs_are_not_compared_if_a_group_was_not_measured(
+    broken: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = []
+    for name in ("a.csv", "b.csv"):
+        success = "false" if name == broken else "true"
+        rows = [_row("x448", 1), _row("x448_hqc3", 2, success=success)]
+        paths.append(str(_write(tmp_path / name, rows)))
+    out = tmp_path / "o"
+    assert analyze.main([paths[0], "--compare", paths[1], "--out", str(out)]) == 1
+    assert f"no valid measurement for x448_hqc3 in {broken}" in capsys.readouterr().err
+    assert (out / "report.md").is_file()
+    assert not (out / "repeatability.md").exists()
+
+
 def test_the_published_table_is_the_one_the_analysis_wrote() -> None:
     folder = ROOT / "docs" / "results" / "2026-12-29-reference-run"
 

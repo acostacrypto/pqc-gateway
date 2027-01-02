@@ -500,6 +500,11 @@ def repeatability(runs: list[str], summaries: list[list[dict]], metadata: list[d
     return "\n".join(lines) + "\n"
 
 
+def unmeasured(summary: list[dict]) -> list[str]:
+    """The conditions of a run that have no valid measurement."""
+    return [entry["condition"] for entry in summary if not entry["handshake_ms_n"]]
+
+
 def load(data: Path) -> tuple[list[dict], dict]:
     """Return the rows of a run CSV and its metadata, empty if there is none."""
     with data.open(newline="", encoding="utf-8") as lines:
@@ -538,19 +543,25 @@ def main(argv: list[str] | None = None) -> int:
         writer.writerows(summary)
     (out / "report.md").write_text(report(data.stem, summary, metadata), encoding="utf-8")
     (out / "chart.svg").write_text(chart(summary), encoding="utf-8")
+    incomplete = {data: unmeasured(summary)}
     if args.compare is not None:
         other_rows, other_metadata = load(args.compare)
-        text = repeatability(
-            [data.stem, args.compare.stem],
-            [summary, summarise(other_rows)],
-            [metadata, other_metadata],
-        )
-        (out / "repeatability.md").write_text(text, encoding="utf-8")
+        other = summarise(other_rows)
+        incomplete[args.compare] = unmeasured(other)
+        # Medians are compared group by group, so both runs need all of them.
+        if not any(incomplete.values()):
+            text = repeatability(
+                [data.stem, args.compare.stem], [summary, other], [metadata, other_metadata]
+            )
+            (out / "repeatability.md").write_text(text, encoding="utf-8")
     print(out)
-    if missing := [e["condition"] for e in summary if not e["handshake_ms_n"]]:
-        print(f"analyze: no valid measurement for {', '.join(missing)}", file=sys.stderr)
-        return 1
-    return 0
+    for run, missing in incomplete.items():
+        if missing:
+            print(
+                f"analyze: no valid measurement for {', '.join(missing)} in {run.name}",
+                file=sys.stderr,
+            )
+    return 1 if any(incomplete.values()) else 0
 
 
 if __name__ == "__main__":
