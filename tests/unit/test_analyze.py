@@ -296,6 +296,71 @@ def test_runs_of_different_groups_are_not_compared(tmp_path: Path) -> None:
         analyze.repeatability(["a", "b"], [first, second], [{}, {}])
 
 
+def _run_metadata(day: int, **host: object) -> dict:
+    return _metadata(
+        started_utc=f"2027-01-0{day}T10:00:00Z",
+        load_average_start=[day / 10],
+        host={"git_revision": "abcdef012345", "pinned_cpus": {"server": "0", "client": "2"}} | host,
+    )
+
+
+def _runs(tmp_path: Path, metadata: list[dict], factors: tuple = (1.0, 1.5, 2.0)) -> list[str]:
+    paths = []
+    for i, (meta, factor) in enumerate(zip(metadata, factors, strict=True), 1):
+        rows = [
+            row | {"handshake_ms": str(float(row["handshake_ms"]) * factor)} for row in _rows()
+        ]
+        paths.append(str(_write(tmp_path / f"r{i}.csv", rows, meta)))
+    return paths
+
+
+def test_three_runs_are_compared(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    first, second, third = _runs(tmp_path, [_run_metadata(day) for day in (1, 2, 3)])
+    out = tmp_path / "o"
+    assert analyze.main([first, "--compare", second, third, "--out", str(out)]) == 0
+    text = (out / "repeatability.md").read_text(encoding="utf-8")
+    assert "# Repeatability across 3 runs" in text
+    assert "| 3 | `r3` | 2027-01-03 | `abcdef0` | 11/12 | 0.30 |" in text
+    assert "shows no difference between the runs" in text
+    assert "elapsed time of a group over its smallest, across runs: between +100.0%" in text
+    assert "CPU time of a group over its smallest, across runs: between +0.0% and +0.0%" in text
+    assert "elapsed time with a 95 % interval above zero: 3 of 3" in text
+    assert "| `X25519MLKEM768` | 6.00 | 9.00 | 12.00 | +100.0% |" in text
+    assert "| `X25519MLKEM768` | +3.00 | +4.50 | +6.00 | +3.00 to +6.00 |" in text
+    assert capsys.readouterr().err == ""
+
+
+def test_what_differs_between_runs_is_said(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    metadata = [
+        _run_metadata(1),
+        _run_metadata(1, git_revision="fedcba"),
+        _run_metadata(3, pinned_cpus={"server": "4", "client": "6"}),
+    ]
+    first, second, third = _runs(tmp_path, metadata)
+    out = tmp_path / "o"
+    # A repeated option adds runs too.
+    arguments = [first, "--compare", second, "--compare", third, "--out", str(out)]
+    assert analyze.main(arguments) == 0
+    text = (out / "repeatability.md").read_text(encoding="utf-8")
+    errors = capsys.readouterr().err
+    for note in ("differ in Git revision", "differ in pinned CPUs", "same UTC day"):
+        assert note in text and note in errors
+    assert "differ in OpenSSL" not in text
+
+
+def test_two_runs_say_what_differs_only_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = _write(tmp_path / "a.csv", _rows(), _run_metadata(1))
+    second = _write(tmp_path / "b.csv", _rows())
+    out = tmp_path / "o"
+    assert analyze.main([str(first), "--compare", str(second), "--out", str(out)]) == 0
+    assert "No metadata for b." in capsys.readouterr().err
+    assert "metadata" not in (out / "repeatability.md").read_text(encoding="utf-8")
+
+
 def test_a_group_without_valid_measurements_fails_but_is_reported(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

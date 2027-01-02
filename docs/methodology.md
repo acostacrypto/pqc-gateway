@@ -167,6 +167,17 @@ It writes `summary.csv`, `report.md` and `chart.svg` next to the run. With
 `--compare OTHER.csv` it also writes `repeatability.md`. The limits listed in
 the report come from the metadata and do not replace your own review.
 
+For a reference set of three runs, give the other two to `--compare`:
+
+```bash
+python benchmarks/scripts/analyze.py RUN1.csv --compare RUN2.csv RUN3.csv
+```
+
+It then puts the runs side by side, with the range of each paired difference.
+It also says what differs between them in code, images, OpenSSL, CPU, protocol
+or pinning, and whether any two started on the same UTC day. Quote the range
+across the runs, not one run.
+
 ### Analysis
 
 Warm-ups are left out. Failed attempts count in the success rate, and attempts

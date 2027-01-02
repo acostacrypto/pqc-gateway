@@ -11,4 +11,5 @@ backend during the run, can pin server and client (`--server-cpus`,
 `analyze.py` summarises one run CSV: medians, IQR, success counts, the
 [paired differences](../../docs/methodology.md#analysis) from each family's
 classical group, variability, limits of validity and an SVG chart. With
-`--compare OTHER.csv` it also compares two runs. It needs only Python.
+`--compare OTHER.csv ...` it also compares it with other runs. It needs only
+Python.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Summarise one benchmark run as docs/methodology.md defines it.
 
-    python benchmarks/scripts/analyze.py [RUN.csv] [--out DIR] [--compare OTHER.csv]
+    python benchmarks/scripts/analyze.py [RUN.csv] [--out DIR] [--compare OTHER.csv ...]
 
 Without RUN.csv, takes the newest run in benchmarks/results/. Writes
 ``summary.csv``, ``report.md`` and ``chart.svg`` to ``<RUN>.analysis/``, and
-with ``--compare`` also ``repeatability.md``.
+with ``--compare`` also ``repeatability.md``, and says on stderr what differs
+between the conditions of the runs.
 Needs only the standard library; the same input gives the same output.
 """
 
@@ -500,6 +501,146 @@ def repeatability(runs: list[str], summaries: list[list[dict]], metadata: list[d
     return "\n".join(lines) + "\n"
 
 
+def run_conditions(metadata: dict) -> dict[str, str]:
+    """What should be the same in every run of a reference set. Empty if unknown."""
+    environment, host = metadata.get("environment", {}), metadata.get("host", {})
+    pinned = host.get("pinned_cpus") or {}
+    images = host.get("image_ids") or {}
+    values = {
+        "Git revision": host.get("git_revision"),
+        "tlsbench binary": host.get("server_tlsbench_sha256"),
+        "images": ", ".join(images[name] for name in sorted(images)),
+        "OpenSSL": environment.get("openssl_version"),
+        "CPU": environment.get("cpu_model"),
+        "protocol version": metadata.get("protocol_version"),
+        "measured attempts per group": metadata.get("reps_per_condition"),
+        "warm-ups per group": metadata.get("warmups_per_condition"),
+        "pinned CPUs": (
+            f"server {pinned.get('server') or 'no'}, client {pinned.get('client') or 'no'}"
+            if "pinned_cpus" in host else None
+        ),
+    }
+    return {name: "" if value is None else str(value) for name, value in values.items()}
+
+
+def run_day(metadata: dict) -> str:
+    """The UTC date on which a run started, empty if unknown."""
+    return str(metadata.get("started_utc", ""))[:10]
+
+
+def differing(runs: list[str], metadata: list[dict]) -> list[str]:
+    """What keeps the runs from being repetitions of one measurement on different days."""
+    notes = []
+    if len(set(runs)) < len(runs):
+        notes.append("The same run is given more than once.")
+    unknown = [run for run, meta in zip(runs, metadata, strict=True) if not meta]
+    if unknown:
+        notes.append(f"No metadata for {', '.join(unknown)}.")
+    known = [run_conditions(meta) for meta in metadata if meta]
+    for name in known[0] if known else ():
+        values = {run[name] for run in known}
+        if len(values) > 1:
+            notes.append(f"The runs differ in {name}.")
+    days = [run_day(meta) for meta in metadata if run_day(meta)]
+    if len(set(days)) < len(days):
+        notes.append("Some runs started on the same UTC day.")
+    return notes
+
+
+def several_runs(runs: list[str], summaries: list[list[dict]], metadata: list[dict]) -> str:
+    """Compare three or more runs of the same conditions."""
+    by_group = [{e["condition"]: e for e in summary} for summary in summaries]
+    names = list(by_group[0])
+    if any(run.keys() != by_group[0].keys() for run in by_group):
+        raise ValueError("the runs do not measure the same groups")
+    labels = [f"run {i}" for i in range(1, len(runs) + 1)]
+
+    def table(*columns: str) -> list[str]:
+        return [f"| {' | '.join(columns)} |", "|---" * len(columns) + "|"]
+
+    def row(*cells: str) -> str:
+        return f"| {' | '.join(cells)} |"
+
+    lines = [f"# Repeatability across {len(runs)} runs", ""]
+    lines += table(
+        "Run", "Id", "Day (UTC)", "Git revision", "Successful attempts", "Load at start"
+    )
+    for label, run, summary, meta in zip(labels, runs, summaries, metadata, strict=True):
+        load = meta.get("load_average_start")
+        revision = meta.get("host", {}).get("git_revision")
+        lines.append(row(
+            label.removeprefix("run "), f"`{run}`", run_day(meta) or "—",
+            f"`{revision[:7]}`" if revision else "—",
+            f"{sum(e['successes'] for e in summary)}/{sum(e['attempts'] for e in summary)}",
+            f"{load[0]:.2f}" if load else "—",
+        ))
+    lines += ["", "## Conditions", ""]
+    lines += [f"- {note}" for note in differing(runs, metadata)] or [
+        "- The metadata shows no difference between the runs in code, images, "
+        "OpenSSL, CPU, protocol or pinning, and they ran on different days."
+    ]
+
+    lines += ["", "## Agreement", ""]
+    for title, metric in (("elapsed time", "handshake_ms"), ("TLS bytes", "bytes_total")):
+        rankings = {
+            tuple(sorted(run, key=lambda name: (run[name][f"{metric}_median"], name)))
+            for run in by_group
+        }
+        lines.append(
+            f"- Ranking of the groups by median {title}: "
+            f"{'the same in every run' if len(rankings) == 1 else 'differs between runs'}."
+        )
+    equal = all(
+        len({run[name]["bytes_total_median"] for run in by_group}) == 1 for name in names
+    )
+    lines.append(f"- Median TLS bytes of every group: {'equal' if equal else 'not equal'}.")
+    for title, metric in (("elapsed time", "handshake_ms"), ("CPU time", "cpu_total_ms")):
+        spreads = []
+        for name in names:
+            medians = [run[name][f"{metric}_median"] for run in by_group]
+            spreads.append(max(medians) / min(medians) - 1)
+        lines.append(
+            f"- Largest median {title} of a group over its smallest, across runs: "
+            f"between {min(spreads):+.1%} and {max(spreads):+.1%}."
+        )
+    hybrids = [name for name in names if by_group[0][name]["kind"] != "Classical"]
+    for title, metric in (("elapsed time", "handshake_ms"), ("CPU time", "cpu_total_ms")):
+        lows = [run[name][f"{metric}_paired_low"] for run in by_group for name in hybrids]
+        above = sum(low is not None and low > 0 for low in lows)
+        lines.append(
+            f"- Paired differences of {title} with a 95 % interval above zero: "
+            f"{above} of {len(lows)} (hybrids times runs)."
+        )
+
+    lines += ["", "## Median elapsed handshake time (ms)", ""]
+    lines += table("Group", *labels, "Largest over smallest")
+    for name in names:
+        medians = [run[name]["handshake_ms_median"] for run in by_group]
+        lines.append(row(
+            f"`{name}`", *(number(m, 2) for m in medians), f"{max(medians) / min(medians) - 1:+.1%}"
+        ))
+    for title, metric, decimals in (
+        ("elapsed handshake time (ms)", "handshake_ms", 2),
+        ("CPU time of both endpoints (ms)", "cpu_total_ms", 2),
+        ("TLS bytes", "bytes_total", 0),
+    ):
+        lines += [
+            "", f"## Paired difference from the classical group: {title}", "",
+        ]
+        lines += table("Group", *labels, "Range")
+        for name in hybrids:
+            values = [run[name][f"{metric}_paired_diff"] for run in by_group]
+            known = [value for value in values if value is not None]
+            span = (
+                f"{number(min(known), decimals, signed=True)} to "
+                f"{number(max(known), decimals, signed=True)}" if known else "—"
+            )
+            lines.append(row(
+                f"`{name}`", *(number(v, decimals, signed=True) for v in values), span
+            ))
+    return "\n".join(lines) + "\n"
+
+
 def unmeasured(summary: list[dict]) -> list[str]:
     """The conditions of a run that have no valid measurement."""
     return [entry["condition"] for entry in summary if not entry["handshake_ms_n"]]
@@ -518,7 +659,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("run", nargs="?", type=Path, help="CSV written by bench.")
     parser.add_argument("--out", type=Path, help="Output directory.")
-    parser.add_argument("--compare", type=Path, help="A second run, for repeatability.md.")
+    parser.add_argument(
+        "--compare", type=Path, nargs="+", action="extend", default=[],
+        help="Other runs of the same conditions, for repeatability.md.",
+    )
     args = parser.parse_args(argv)
     # Run ids start with the UTC time, so the last name is the newest run.
     runs = sorted(path for path in RESULTS.glob("*.csv"))
@@ -526,9 +670,10 @@ def main(argv: list[str] | None = None) -> int:
     if data is None or not data.is_file():
         print(f"analyze: no run CSV found ({data or RESULTS})", file=sys.stderr)
         return 2
-    if args.compare is not None and not args.compare.is_file():
-        print(f"analyze: no run CSV found ({args.compare})", file=sys.stderr)
-        return 2
+    for other in args.compare:
+        if not other.is_file():
+            print(f"analyze: no run CSV found ({other})", file=sys.stderr)
+            return 2
     rows, metadata = load(data)
     if not any(row.get("warmup") == "false" for row in rows):
         print(f"analyze: {data} has no measured attempts", file=sys.stderr)
@@ -544,16 +689,21 @@ def main(argv: list[str] | None = None) -> int:
     (out / "report.md").write_text(report(data.stem, summary, metadata), encoding="utf-8")
     (out / "chart.svg").write_text(chart(summary), encoding="utf-8")
     incomplete = {data: unmeasured(summary)}
-    if args.compare is not None:
-        other_rows, other_metadata = load(args.compare)
-        other = summarise(other_rows)
-        incomplete[args.compare] = unmeasured(other)
-        # Medians are compared group by group, so both runs need all of them.
+    if args.compare:
+        names, summaries, metadatas = [data.stem], [summary], [metadata]
+        for other in args.compare:
+            other_rows, other_metadata = load(other)
+            names.append(other.stem)
+            summaries.append(summarise(other_rows))
+            metadatas.append(other_metadata)
+            incomplete[other] = unmeasured(summaries[-1])
+        # Medians are compared group by group, so every run needs all of them.
         if not any(incomplete.values()):
-            text = repeatability(
-                [data.stem, args.compare.stem], [summary, other], [metadata, other_metadata]
-            )
+            compare = repeatability if len(names) == 2 else several_runs
+            text = compare(names, summaries, metadatas)
             (out / "repeatability.md").write_text(text, encoding="utf-8")
+        for note in differing(names, metadatas):
+            print(f"analyze: {note}", file=sys.stderr)
     print(out)
     for run, missing in incomplete.items():
         if missing:
