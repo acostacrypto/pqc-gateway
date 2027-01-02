@@ -77,6 +77,9 @@ or HSS signature, and only exists in builds with `OQS_ENABLE_SIG_STFL_LMS=ON`.
 This build leaves it undefined, as `oqsconfig.h` in the image shows, and the
 project uses `liboqs` only for key exchange. Grype matches by version, so it
 keeps reporting the finding. It does not block, and no exception is recorded.
+Upgrading to `liboqs` 0.17.0 is pending as a separate change: it has to be
+tested with `oqs-provider` and the BIKE L1 patch, and it changes the measured
+stack, so it needs a new reference run.
 
 **CVE-2026-120664, OpenSSL 3.5.10 (High in Grype): excepted until 2027-01-31**
 (assessed 2027-01-01). Verifying a certificate chain whose leaf has an invalid
@@ -89,7 +92,3 @@ certificate and the client connects only to the lab's servers, whose generated
 certificates do not have the extension. Pointing the client at another server
 would change that. The exception covers only OpenSSL 3.5.10, so it stops applying
 with the upgrade, which changes the measured stack.
-
-Upgrading to `liboqs` 0.17.0 is pending as a separate change: it has to be
-tested with `oqs-provider` and the BIKE L1 patch, and it changes the measured
-stack, so it needs a new reference run.
