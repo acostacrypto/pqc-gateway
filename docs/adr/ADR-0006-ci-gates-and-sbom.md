@@ -44,8 +44,7 @@ A pull request is blocked by:
 - `apt-get upgrade` makes the image depend on the day it is built.
 - Matching by CPE can report a false positive or miss an advisory. It does not
   replace watching the upstream announcements.
-- Not covered yet: gates on the release workflow, which is disabled until it has
-  them.
+- Gates on a release are in [their own section](#release-gates-2027-01-02).
 
 ## Pinned tools (2027-01-01)
 
@@ -61,13 +60,40 @@ included, and tags of `trivy-action` were moved
   images from a `docker save` archive. Workflow checkouts do not keep the token.
 - Dependabot proposes updates weekly, seven days after a release. It does not
   cover the gateway image, because changing its inputs changes the measured stack.
-- A tag no longer starts `release.yml`. The file lists what it needs first.
+- A tag no longer started `release.yml` until it had the
+  [release gates](#release-gates-2027-01-02).
 
 The first pins are the versions that passed on `main` on 2026-12-29 for Trivy,
 Syft and the actions used there. A pin fixes what runs; it does not show that the
 version is trustworthy. Still movable: the runner image, the BuildKit image that
 `setup-buildx-action` starts, the Python tools installed with `pip`, and the
 vulnerability databases, which have to be current.
+
+## Release gates (2027-01-02)
+
+A tag `vX.Y.Z` publishes the lab server and gateway image to
+`ghcr.io/acostacrypto/pqc-gateway`. Before anything is published:
+
+- the tagged commit is on `main` and the tag names the version in
+  `pyproject.toml`;
+- the security workflow passes on that commit;
+- lint, unit tests and lab tests pass, and the image they built carries that
+  commit;
+- Trivy finds no HIGH or CRITICAL with a fix available in that image.
+
+The image that is pushed is the one that was tested and scanned. It is signed by
+digest, with its SBOM attached as an attestation, and each job has only the
+write permission it needs. A manual run does everything but publish. To verify,
+with the digest from the release notes:
+
+```bash
+cosign verify --certificate-identity "https://github.com/acostacrypto/pqc-gateway/.github/workflows/release.yml@refs/tags/v0.1.0" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "ghcr.io/acostacrypto/pqc-gateway@sha256:DIGEST"
+```
+
+The image holds no keys: the servers generate demo certificates at start-up. It
+is a lab image, not a supported product. It is not rebuilt when a new
+vulnerability appears, so check the date of the release. The client image is not
+published.
 
 ## Assessed findings
 

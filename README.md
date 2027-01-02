@@ -147,7 +147,7 @@ run `PQC_LAB_TEST=1 pytest tests/integration`.
 | [`src/cpp/`](src/cpp/) | The measurement utility. |
 | [`benchmarks/`](benchmarks/) | Scripts that run and analyse a benchmark. |
 | [`tests/`](tests/) | Unit tests, and integration tests that run the lab in Docker. |
-| [`.github/workflows/`](.github/workflows/) | CI and security checks, and a disabled release workflow. |
+| [`.github/workflows/`](.github/workflows/) | CI, security checks and the gated release workflow. |
 | [`docs/architecture.md`](docs/architecture.md) | Current architecture and design decisions. |
 | [`docs/methodology.md`](docs/methodology.md) | Protocol for the experiment. |
 | [`docs/reproduction.md`](docs/reproduction.md) | How to reproduce the lab, the figures and a run. |

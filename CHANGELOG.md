@@ -33,8 +33,9 @@ No version has been tagged or released. Published benchmark data is listed in
 ### Supply chain and quality
 
 - CI that runs the lab, blocks on vulnerabilities and completes the SBOM (#14).
-- Actions and scanners pinned by commit or digest, Dependabot and a disabled
-  release workflow (#15, #16, #22).
+- Actions and scanners pinned by commit or digest, Dependabot (#15, #16, #22).
+- Release workflow that publishes a tested, scanned and signed image for a
+  version tag.
 - Tests of the benchmark data, the client checks and the security controls
   (#17, #18).
 

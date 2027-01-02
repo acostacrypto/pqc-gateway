@@ -51,7 +51,7 @@ educational and small-scale research purposes; the goal is to keep it
 | Dependencies | `pip-audit`, Trivy, Grype (see [ADR-0006](docs/adr/ADR-0006-ci-gates-and-sbom.md)) |
 | Containers | `trivy` (vulnerabilities), `syft` (SBOM) |
 | Secrets | `gitleaks` (CI) |
-| Versioning | `vX.Y.Z` semantic tags; the release workflow is disabled |
+| Versioning | `vX.Y.Z` semantic tags; a tag publishes the image after its gates (ADR-0006) |
 
 ## Code of conduct
 

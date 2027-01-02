@@ -1,98 +1,188 @@
 name: Release
 
-# DISABLED: no release is planned yet, and a tag does not start this workflow.
-# It has never run. It builds the image, publishes it to GHCR, makes the SBOM,
-# signs with cosign (GitHub Actions OIDC) and creates a GitHub Release.
+# Publishes the lab server and gateway image for a version tag (ADR-0006).
+# Nothing is published unless every gate passes. The image pushed is the one the
+# lab tests ran and the scans read, and it is signed by digest.
 #
-# Before enabling it (on: push: tags: ["v*"], and no `if: false` below):
-#   - run the tests and the scans of ADR-0006 before publishing anything;
-#   - complete the SBOM with .github/scripts/compiled_components.py;
-#   - check that the tagged commit is on main;
-#   - sign and verify the image by digest, not by tag;
-#   - give each permission only to the job that needs it.
+# A manual run (workflow_dispatch) is a dry run: gates and build, no publishing.
 
 on:
+  push:
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:
-  contents: write # create the release
-  packages: write # publish to GHCR
-  id-token: write # keyless signing (cosign/OIDC)
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  # Pinned by digest in that file, and without access to the Docker socket.
+  SCANNER: docker compose -f .github/scanners/docker-compose.yml run --rm -T
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build + SBOM + signing + release
-    if: false # Disabled, see above.
+  # The secret, code, repository and compiled component scans, as on main.
+  security:
+    name: Security gates
+    uses: ./.github/workflows/security.yml
+
+  build:
+    name: Build, test and scan the image
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: The tag is on main and names the project version
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
+          test "$GITHUB_REF_NAME" = "v$version"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Lint, unit tests and lab tests
+        # The lab tests build pqc-gateway:base, which is what gets published.
+        env:
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+          PQC_LAB_TEST: "1"
+          PQC_REVISION: ${{ github.sha }}
+        run: |
+          python -m pip install --upgrade ".[dev]"
+          ruff check .
+          pytest -v
+
+      - name: The image is from this commit
+        run: |
+          label='{{index .Config.Labels "org.opencontainers.image.revision"}}'
+          test "$(docker inspect --format "$label" pqc-gateway:base)" = "$GITHUB_SHA"
+
+      - name: Image vulnerability gate (Trivy)
+        shell: bash
+        run: |
+          mkdir -p release
+          docker save pqc-gateway:base > pqc-gateway.tar
+          $SCANNER trivy image --input pqc-gateway.tar \
+            --ignorefile .trivyignore.yaml \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table \
+            | tee release/trivy-image.txt
+
+      - name: Image SBOM (Syft, CycloneDX) with the compiled components
+        run: |
+          $SCANNER syft docker-archive:pqc-gateway.tar \
+            --source-name pqc-gateway --source-version "$GITHUB_SHA" \
+            -o cyclonedx-json > syft.cdx.json
+          python .github/scripts/compiled_components.py \
+            --merge syft.cdx.json --out release/pqc-gateway-image.cdx.json
+          mv pqc-gateway.tar release/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          retention-days: 7
+
+  publish:
+    name: Publish the image
+    needs: [security, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      - name: Push the tested image
+        id: push
+        shell: bash
+        run: |
+          target="$IMAGE:${GITHUB_REF_NAME#v}"
+          docker load --input pqc-gateway.tar
+          docker tag pqc-gateway:base "$target"
+          docker push "$target"
+          reference="$(docker inspect --format '{{index .RepoDigests 0}}' "$target")"
+          echo "digest=${reference##*@}" >> "$GITHUB_OUTPUT"
+
+  sign:
+    name: Sign and verify
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write # the signature is stored next to the image
+      id-token: write # keyless signing (cosign/OIDC)
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+          name: release
 
-      - name: Build and publish the image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: .
-          file: docker/Dockerfile.gateway
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=pqc-gateway
-          cache-to: type=gha,mode=max,scope=pqc-gateway
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull the image for SBOM and signing
-        run: docker pull "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}"
-
-      - name: Image SBOM (Syft, CycloneDX)
+      - name: Sign the digest and attach the SBOM as an attestation
         run: |
-          mkdir -p sbom
-          docker save "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}" \
-            > pqc-gateway.tar
-          docker compose -f .github/scanners/docker-compose.yml run --rm -T \
-            syft docker-archive:pqc-gateway.tar \
-            --source-name pqc-gateway --source-version "${{ steps.meta.outputs.version }}" \
-            -o cyclonedx-json > sbom/pqc-gateway-image.cdx.json
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign attest --yes --type cyclonedx \
+            --predicate pqc-gateway-image.cdx.json "$IMAGE@$DIGEST"
 
-      - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      - name: Keyless signing (cosign / Sigstore)
+      - name: Verify the signature and the attestation
         run: |
-          cosign sign --yes \
-            "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}"
+          identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF"
+          issuer="https://token.actions.githubusercontent.com"
+          cosign verify --certificate-identity "$identity" \
+            --certificate-oidc-issuer "$issuer" "$IMAGE@$DIGEST"
+          cosign verify-attestation --type cyclonedx --certificate-identity "$identity" \
+            --certificate-oidc-issuer "$issuer" "$IMAGE@$DIGEST" > /dev/null
 
-      - name: Signature verification (own verification step)
-        run: |
-          cosign verify \
-            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/${GITHUB_REF_NAME}" \
-            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}"
+  release:
+    name: GitHub release
+    needs: [publish, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
 
-      - name: Create GitHub Release with the SBOM attached
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the release with the SBOM and the scan report
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "PQC-Gateway ${GITHUB_REF_NAME}" \
-            --generate-notes \
-            sbom/pqc-gateway-image.cdx.json \
-          || gh release upload "${GITHUB_REF_NAME}" \
-            sbom/pqc-gateway-image.cdx.json --clobber
+          {
+            echo "Lab server and gateway image: \`$IMAGE@$DIGEST\`"
+            echo
+            echo "See CHANGELOG.md, and ADR-0006 for how to verify the signature."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "PQC-Gateway $GITHUB_REF_NAME" --notes-file notes.md \
+            pqc-gateway-image.cdx.json trivy-image.txt

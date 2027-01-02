@@ -12,8 +12,8 @@ artifact.
 2. `syft` generates the SBOM in CycloneDX JSON format.
 3. It is published as an artifact of the run.
 
-The release workflow, which would also publish it next to a signed image, is
-disabled ([ADR-0006](../docs/adr/ADR-0006-ci-gates-and-sbom.md)).
+The release workflow attaches it to the GitHub release and to the signed image
+as an attestation ([ADR-0006](../docs/adr/ADR-0006-ci-gates-and-sbom.md)).
 
 ## Declared limitations
 

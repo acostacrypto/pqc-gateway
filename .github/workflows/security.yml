@@ -9,6 +9,8 @@ on:
     # Weekly, to catch vulnerabilities published after the last push
     - cron: "27 4 * * 1"
   workflow_dispatch:
+  # The release workflow runs these gates before it publishes.
+  workflow_call:
 
 permissions:
   contents: read

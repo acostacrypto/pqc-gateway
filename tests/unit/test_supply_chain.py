@@ -114,7 +114,8 @@ def test_actions_are_pinned_to_a_commit_with_their_version() -> None:
         line.strip().removeprefix("- ")
         for workflow in WORKFLOWS
         for line in workflow.read_text(encoding="utf-8").splitlines()
-        if re.match(r"\s*(- )?uses:", line)
+        # A workflow of this repository runs from the same commit.
+        if re.match(r"\s*(- )?uses: (?!\./)", line)
     ]
     assert uses
     for line in uses:
@@ -138,8 +139,42 @@ def test_no_scanner_gets_the_docker_socket() -> None:
         assert "docker.sock" not in path.read_text(encoding="utf-8"), path.name
 
 
-def test_a_tag_does_not_start_the_disabled_release() -> None:
-    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    triggers = re.search(r"^on:\n((?:[ \t]+.*\n)+)", release, re.MULTILINE)
-    assert triggers and triggers.group(1).split() == ["workflow_dispatch:"]
-    assert re.search(r"^    if: false\b", release, re.MULTILINE)
+def _release_jobs() -> dict[str, str]:
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    parts = re.split(r"^  (\w+):\n", text.split("\njobs:\n")[1], flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def test_nothing_is_published_before_the_gates() -> None:
+    jobs = _release_jobs()
+    assert list(jobs) == ["security", "build", "publish", "sign", "release"]
+    assert "uses: ./.github/workflows/security.yml" in jobs["security"]
+    assert "needs: [security, build]" in jobs["publish"]
+    assert "if: github.ref_type == 'tag'" in jobs["publish"]
+    assert "needs: publish" in jobs["sign"]
+    assert "needs: [publish, sign]" in jobs["release"]
+    for gate in ("merge-base --is-ancestor", 'PQC_LAB_TEST: "1"', "--exit-code 1"):
+        assert gate in jobs["build"]
+    security = (ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
+    assert re.search(r"^  workflow_call:$", security, re.MULTILINE)
+
+
+def test_each_release_job_writes_only_what_it_needs() -> None:
+    writes = {
+        name: set(re.findall(r"^      ([\w-]+): write", body, re.MULTILINE))
+        for name, body in _release_jobs().items()
+    }
+    assert writes == {
+        "security": set(),
+        "build": set(),
+        "publish": {"packages"},
+        "sign": {"packages", "id-token"},
+        "release": {"contents"},
+    }
+
+
+def test_the_release_signs_the_digest() -> None:
+    sign = _release_jobs()["sign"].replace("\\\n", " ")
+    commands = re.findall(r"cosign (?:sign|attest) --yes[^\n]*", sign)
+    assert len(commands) == 2
+    assert all('"$IMAGE@$DIGEST"' in command for command in commands)

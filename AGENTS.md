@@ -30,8 +30,8 @@ session, using the lab and its measured results.
   `analyze.py` summarises a run. `tests/unit/` needs no
   Docker; `tests/integration/` builds and runs the lab and the gateway when
   `PQC_LAB_TEST=1`. `notebooks/` holds no notebooks.
-- `.github/workflows/` contains CI and security workflows, and a disabled release
-  workflow that has never published an image. Actions are pinned by commit and
+- `.github/workflows/` contains CI and security workflows, and a release workflow
+  that a version tag starts; it has never published an image. Actions are pinned by commit and
   the scanners by digest in `.github/scanners/` (ADR-0006).
 
 ## Accepted direction
@@ -52,8 +52,7 @@ session, using the lab and its measured results.
   attempts per condition in interleaved blocks. Retain failures and publish raw
   CSV, environment metadata and reproducible analysis. See
   `docs/methodology.md` for metric boundaries and the output schema.
-- CI requirements and SBOM coverage are in ADR-0006. Gates on a release are still
-  to be decided. Use the existing passing checks when developing and add
+- CI requirements, release gates and SBOM coverage are in ADR-0006. Use the existing passing checks when developing and add
   integration coverage alongside changes to the lab.
 
 ## Where to work and how to verify
